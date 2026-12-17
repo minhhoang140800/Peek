@@ -69,10 +69,40 @@ impl<N: Fn(AppEvent) + Send + Sync + 'static> Application<N> {
     }
 
     pub(super) fn set_default_app(&mut self) {
-        if let Err(error) = towavue_runtime_windows::peek_shell::open_default_apps_settings() {
-            self.set_status(format!("Could not register Peek with Windows: {error}"));
-            self.request_redraw();
-        }
+        let notify = std::sync::Arc::clone(&self.notify);
+        let started = std::thread::Builder::new()
+            .name("peek-default-app".into())
+            .spawn(move || {
+                let result = towavue_runtime_windows::peek_shell::make_default()
+                    .map_err(|error| error.to_string());
+                notify(AppEvent::DefaultApp(result));
+            });
+        self.set_status(match started {
+            Ok(_) => "Making Peek the default app…".to_owned(),
+            Err(error) => format!("Could not start: {error}"),
+        });
+        self.request_redraw();
+    }
+
+    pub(super) fn default_app_finished(
+        &mut self,
+        result: Result<towavue_runtime_windows::peek_shell::DefaultOutcome, String>,
+    ) {
+        use towavue_runtime_windows::peek_shell::DefaultOutcome;
+        self.set_status(match result {
+            Ok(DefaultOutcome::Set { set, failed }) if failed.is_empty() => {
+                format!("Peek is now the default app for {set} file types.")
+            }
+            Ok(DefaultOutcome::Set { set, failed }) => format!(
+                "Peek is now the default app for {set} file types. Windows kept the old app for: {}",
+                failed.join(", ")
+            ),
+            Ok(DefaultOutcome::OpenedSettings(reason)) => format!(
+                "Could not set defaults directly ({reason}). Choose Peek per type in the Settings page that opened."
+            ),
+            Err(error) => format!("Could not make Peek the default app: {error}"),
+        });
+        self.request_redraw();
     }
 
     pub(super) fn handle_about(&mut self, event: AboutEvent) {

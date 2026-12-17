@@ -80,6 +80,8 @@ if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -F
 New-Item -ItemType Directory -Force -Path (Join-Path $stage 'licenses') | Out-Null
 Copy-Item -LiteralPath (Join-Path $root 'target\release\peek.exe') -Destination $stage
 Get-ChildItem -LiteralPath (Join-Path $ffmpegDir 'bin') -Filter '*.dll' | Copy-Item -Destination $stage
+# One-click default app (Settings): PS-SFTA (MIT) plus Peek's wrapper.
+Get-ChildItem -LiteralPath (Join-Path $root 'packaging\peek') -Filter '*.ps1' | Copy-Item -Destination $stage
 foreach ($file in @('LICENSE-APACHE', 'NOTICE', 'CODEC-PATENTS.txt')) {
     $source = Join-Path $root $file
     if (Test-Path -LiteralPath $source) { Copy-Item -LiteralPath $source -Destination (Join-Path $stage 'licenses') }

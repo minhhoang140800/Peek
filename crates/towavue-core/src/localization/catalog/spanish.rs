@@ -1292,7 +1292,7 @@ pub(super) const fn text(key: Text) -> &'static str {
         Text::CommandCheckForUpdates => "Buscar actualizaciones",
         Text::CommandSettings => "Configuración",
         Text::CommandSetDefaultApp => "Hacer de Peek la aplicación predeterminada",
-        Text::NativeSettingsContent => "Aplicación predeterminada: Windows abre la página de aplicaciones predeterminadas de Peek. Elige Establecer como predeterminado para usar Peek con todos los tipos de foto, video y audio compatibles.
+        Text::NativeSettingsContent => "Hacer de Peek la aplicación predeterminada: Peek pasa a ser la predeterminada para todos los tipos de foto, video y audio compatibles en un solo paso. Si esta versión de Windows no lo permite, se abre Configuración.
 
 Actualizaciones: Peek busca nuevas versiones en GitHub automáticamente.",
         Text::CommandCloseTab => "Cerrar pestaña",

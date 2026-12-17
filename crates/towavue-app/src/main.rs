@@ -428,6 +428,7 @@ enum UiAction {
 }
 
 enum AppEvent {
+    DefaultApp(Result<towavue_runtime_windows::peek_shell::DefaultOutcome, String>),
     FilePastePrompt(bool),
     ShellFiles(
         original_files::Phase,
@@ -3866,6 +3867,7 @@ where
             AppEvent::SaveAsDialogFinished(result) => self.finish_save_as_dialog(result),
             AppEvent::PromptFinished(result) => self.finish_native_prompt(result),
             AppEvent::About(event) => self.handle_about(event),
+            AppEvent::DefaultApp(result) => self.default_app_finished(result),
             AppEvent::LicenseGuideRevealed(result) => {
                 self.license_guide_pending = false;
                 self.set_status(match result {

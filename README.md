@@ -13,9 +13,10 @@ It installs per user (no admin prompt). Peek checks GitHub for new releases
 automatically; **Help > Settings > Check for updates** checks immediately.
 
 **Make Peek the default app:** Help > Settings > *Make Peek the default app*.
-Windows opens Peek's own Default apps page, where one **Set default** button
-applies Peek to every supported type. (Windows does not allow apps to change
-defaults silently.)
+Peek becomes the default for every supported type in one step. Windows has no API for
+this, so Peek uses [PS-SFTA](https://github.com/ComoEstaisAmigos/PS-SFTA) (MIT, bundled) to
+write the per-user choice with the hash Windows checks. If a future Windows changes that
+scheme, Peek opens its Default apps page in Settings instead.
 
 ## What Peek adds to towavue
 

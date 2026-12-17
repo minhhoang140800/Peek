@@ -1313,11 +1313,11 @@ messages! {
     CommandCheckForUpdates => ("Check for updates", "更新を確認", "Проверить обновления"),
     CommandSettings => ("Settings", "設定", "Настройки"),
     CommandSetDefaultApp => ("Make Peek the default app", "Peek を既定のアプリにする", "Сделать Peek приложением по умолчанию"),
-    NativeSettingsContent => ("Default app: Windows opens Peek's own Default apps page. Choose Set default there to use Peek for every supported photo, video and audio type.
+    NativeSettingsContent => ("Make Peek the default app: Peek becomes the default for every photo, video and audio type it supports, in one step. Windows Settings opens instead if this Windows version does not allow it.
 
-Updates: Peek checks GitHub for new releases automatically. Check for updates looks now.", "既定のアプリ: Windows の Peek 用「既定のアプリ」ページが開きます。そこで「既定値に設定」を選ぶと、対応する写真・動画・音声のすべてで Peek が使われます。
+Updates: Peek checks GitHub for new releases automatically. Check for updates looks now.", "Peek を既定のアプリにする: 対応する写真・動画・音声のすべての種類で、Peek を一度に既定のアプリにします。この Windows で許可されない場合は設定画面が開きます。
 
-更新: Peek は GitHub の新しいリリースを自動で確認します。「更新を確認」ですぐに確認できます。", "Приложение по умолчанию: Windows откроет страницу Peek в разделе приложений по умолчанию. Выберите там «Установить по умолчанию».
+更新: Peek は GitHub の新しいリリースを自動で確認します。「更新を確認」ですぐに確認できます。", "Сделать Peek приложением по умолчанию: Peek станет приложением по умолчанию для всех поддерживаемых типов фото, видео и аудио за один шаг. Если эта версия Windows не позволяет, откроются Параметры.
 
 Обновления: Peek автоматически проверяет новые выпуски на GitHub."),
     CommandCloseTab => ("Close tab", "タブを閉じる", "Закрыть вкладку"),

@@ -142,8 +142,7 @@ pub fn unregister() {
     notify_shell();
 }
 
-/// Registers the running executable, then opens Windows Settings on Peek's
-/// own Default apps page (Windows 11 shows one "Set default" button there).
+/// Opens Windows Settings on Peek's own Default apps page (per-type list).
 pub fn open_default_apps_settings() -> io::Result<()> {
     register(&std::env::current_exe()?)?;
     let uri = HSTRING::from(format!("ms-settings:defaultapps?registeredAppUser={APP_NAME}"));
@@ -165,4 +164,74 @@ pub fn open_default_apps_settings() -> io::Result<()> {
         };
     }
     Ok(())
+}
+
+/// Result of [`make_default`].
+#[derive(Clone, Debug)]
+pub enum DefaultOutcome {
+    /// Peek is now the default for `set` types; `failed` lists any that Windows refused.
+    Set { set: usize, failed: Vec<String> },
+    /// The one-click path is unavailable here; Windows Settings was opened instead.
+    OpenedSettings(String),
+}
+
+/// Makes Peek the default app for every supported type in one step.
+///
+/// Windows has no API for this. Peek registers its ProgIds, then runs the
+/// bundled `peek-defaults.ps1`, which uses PS-SFTA (MIT) to write the per-user
+/// UserChoice / UserChoiceLatest entries with the hash Windows checks. If that
+/// script is missing or Windows uses a scheme it does not know, Peek opens its
+/// Default apps page in Settings instead. Blocking: call from a worker thread.
+pub fn make_default() -> io::Result<DefaultOutcome> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let executable = std::env::current_exe()?;
+    register(&executable)?;
+    let script = executable
+        .parent()
+        .map(|directory| directory.join("peek-defaults.ps1"))
+        .filter(|path| path.is_file());
+    let fallback = |reason: String| -> io::Result<DefaultOutcome> {
+        open_default_apps_settings()?;
+        Ok(DefaultOutcome::OpenedSettings(reason))
+    };
+    let Some(script) = script else {
+        return fallback("peek-defaults.ps1 is not installed next to peek.exe".into());
+    };
+    let extensions: Vec<&str> = groups()
+        .flat_map(|(_, extensions, _)| extensions.iter().copied())
+        .collect();
+    let output = std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(&script)
+        .arg("-Extensions")
+        .arg(extensions.join(","))
+        .creation_flags(CREATE_NO_WINDOW)
+        .output();
+    let output = match output {
+        Ok(output) => output,
+        Err(error) => return fallback(format!("PowerShell could not start: {error}")),
+    };
+    let text = String::from_utf8_lossy(&output.stdout);
+    let line = text.lines().rev().find(|line| line.starts_with("ok=")).unwrap_or("");
+    let set = line
+        .strip_prefix("ok=")
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|count| count.parse::<usize>().ok())
+        .unwrap_or(0);
+    let failed = line
+        .split_once("failed=")
+        .map(|(_, list)| {
+            list.split(',')
+                .filter(|item| !item.trim().is_empty())
+                .map(|item| item.trim().to_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    notify_shell();
+    if set == 0 {
+        let detail = text.trim().lines().last().unwrap_or("no output").to_owned();
+        return fallback(detail);
+    }
+    Ok(DefaultOutcome::Set { set, failed })
 }

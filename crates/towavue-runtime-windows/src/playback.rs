@@ -1079,10 +1079,9 @@ impl PlaybackSession {
             .name("towavue-video-feed".to_owned())
             .spawn(move || {
                 let result = (|| {
-                    if input
-                        .as_ref()
-                        .is_none_or(|input| !input.matches_video_track(video_track))
-                    {
+                    if input.as_ref().is_none_or(|input| {
+                        !input.matches_video_track(video_track) || input.local_copy_available()
+                    }) {
                         input = Some(decode::ParallelInput::open_tracked_video_track(
                             &path,
                             video_track,

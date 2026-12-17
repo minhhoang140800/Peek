@@ -13,6 +13,10 @@ impl MediaKind {
             Self::Image,
             &[
                 "apng", "avif", "bmp", "gif", "jpeg", "jpg", "png", "tif", "tiff", "webp",
+                // Peek: JPEG aliases and formats decoded through Windows codecs.
+                "jfif", "jpe", "svg", "svgz", "psd", "heic", "heif", "hif", "jxr", "wdp", "hdp", "ico", "cur", "dds",
+                "dng", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "orf", "rw2", "raf", "srw",
+                "pef", "kdc", "mrw", "3fr", "erf",
             ],
         ),
         (

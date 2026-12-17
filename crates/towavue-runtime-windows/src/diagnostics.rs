@@ -158,7 +158,7 @@ fn write_session(mut file: File, receiver: mpsc::Receiver<Message>) {
 fn write_bounded_session(file: &mut File, receiver: mpsc::Receiver<Message>, limit: usize) {
     let started = Instant::now();
     let header = format!(
-        "towavue {} pid={}\n",
+        "Peek {} pid={}\n",
         env!("CARGO_PKG_VERSION"),
         std::process::id()
     );

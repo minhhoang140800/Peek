@@ -165,6 +165,7 @@ impl<N: Fn(AppEvent) + Send + Sync + 'static> Application<N> {
             _ => towavue_runtime_windows::VideoExportQuality::High,
         };
         self.prefer_hardware_encode = store.value(Key::HardwareEncode) != 0;
+        self.folder_orders = crate::folder_orders::FolderOrders::load();
         self.sync_listing_orders(&store);
         self.set_gallery_folder(store.gallery_folder());
         self.view_preferences = Some(store);
@@ -185,7 +186,30 @@ impl<N: Fn(AppEvent) + Send + Sync + 'static> Application<N> {
             self.apply_listing_orders(self.media_order, order);
         } else {
             self.remember_preference(Key::MediaOrder, order.encode());
+            // Peek: also remember this order for the open folder.
+            if let Some(folder) = self
+                .folder_snapshot
+                .as_ref()
+                .filter(|snapshot| !snapshot.is_image_selection())
+                .map(|snapshot| snapshot.folder_path.clone())
+            {
+                self.folder_orders.set(&folder, order);
+            }
             self.apply_listing_orders(order, self.directory_order);
+        }
+    }
+
+    /// Peek: before listing `folder`, use its remembered media order, or the
+    /// app-wide order when it has none.
+    pub(super) fn apply_folder_media_order(&mut self, folder: &std::path::Path) {
+        // Without loaded preferences (tests, failed load) keep the current order.
+        let Some(store) = self.view_preferences.as_ref() else {
+            return;
+        };
+        let global = ListingOrder::decode(store.value(Key::MediaOrder), false).unwrap_or_default();
+        let desired = self.folder_orders.get(folder).unwrap_or(global);
+        if desired != self.media_order {
+            self.apply_listing_orders(desired, self.directory_order);
         }
     }
 

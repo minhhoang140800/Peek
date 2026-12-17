@@ -32,6 +32,7 @@ mod filmstrip;
 mod filmstrip_browser;
 mod fluent;
 mod folder_navigation;
+mod folder_orders;
 mod fonts;
 mod frame_export;
 mod frame_step;
@@ -1208,6 +1209,7 @@ struct Application<N> {
     playback_volume_preferences: Option<Arc<towavue_runtime_windows::PlaybackVolumePreferences>>,
     video_export_quality: Arc<std::sync::Mutex<towavue_runtime_windows::VideoExportQuality>>,
     view_preferences: Option<Arc<towavue_runtime_windows::ViewPreferences>>,
+    folder_orders: folder_orders::FolderOrders,
     seek_step: u16,
     seek_multiplier: u16,
     subtitle_defaults: subtitles::Appearance,
@@ -1548,6 +1550,7 @@ where
             playback_volume_preferences: None,
             video_export_quality: Arc::default(),
             view_preferences: None,
+            folder_orders: Default::default(),
             seek_step: 5,
             seek_multiplier: 2,
             subtitle_defaults: subtitles::Appearance::default(),
@@ -2110,6 +2113,7 @@ where
     }
 
     fn open_folder_path(&mut self, folder: PathBuf) {
+        self.apply_folder_media_order(&folder);
         let generation = self.folder_order.request(Some(folder));
         self.pending_folder = Some((generation, FolderIntent::Open));
         self.clear_status();
@@ -2923,6 +2927,7 @@ where
         let generation = if refresh {
             self.folder_order.request_refreshed(folder.to_owned())
         } else {
+            self.apply_folder_media_order(folder);
             self.folder_order.request(Some(folder.to_owned()))
         };
         #[cfg(feature = "presentation-verification")]

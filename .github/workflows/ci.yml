@@ -1,23 +1,7 @@
 name: CI
 
+# Peek releases are built locally by Publish.ps1; run this inherited CI by hand.
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - 'README.md'
-      - 'README.ja.md'
-      - 'AGENTS.md'
-      - 'CONTRIBUTING.md'
-      - 'docs/**/*.md'
-      - 'docs/images/**'
-  pull_request:
-    paths-ignore:
-      - 'README.md'
-      - 'README.ja.md'
-      - 'AGENTS.md'
-      - 'CONTRIBUTING.md'
-      - 'docs/**/*.md'
-      - 'docs/images/**'
   workflow_dispatch:
 
 permissions:

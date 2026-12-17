@@ -26,6 +26,9 @@ mod reference_tests;
 pub(crate) mod thumbnail;
 mod tiff_static;
 mod webp_rgba;
+pub(crate) mod psd_static;
+pub(crate) mod svg_static;
+pub(crate) mod wic_static;
 pub(crate) use jpeg_preview::jpeg_thumbnail;
 pub(crate) use png_preview::png_thumbnail;
 
@@ -244,6 +247,15 @@ pub(crate) fn decode_image_for_prefetch(
     byte_limit: usize,
     is_current: &dyn Fn() -> bool,
 ) -> Result<Option<DecodedImage>, ImageDecodeError> {
+    if wic_static::handles(path) {
+        return wic_static::decode(path, byte_limit, is_current).map(Some);
+    }
+    if svg_static::handles(path) {
+        return svg_static::decode(path, byte_limit, is_current).map(Some);
+    }
+    if psd_static::handles(path) {
+        return psd_static::decode(path, byte_limit, is_current).map(Some);
+    }
     let result = (|| {
         check_current(is_current)?;
         let mut reader = image::ImageReader::new(open(path, is_current)?);
@@ -307,6 +319,15 @@ pub(crate) fn decode_image_with_preview(
     is_current: &dyn Fn() -> bool,
     preview: &mut ImagePreviewCallback<'_>,
 ) -> Result<DecodedImage, ImageDecodeError> {
+    if wic_static::handles(path) {
+        return wic_static::decode(path, byte_limit, is_current);
+    }
+    if svg_static::handles(path) {
+        return svg_static::decode(path, byte_limit, is_current);
+    }
+    if psd_static::handles(path) {
+        return psd_static::decode(path, byte_limit, is_current);
+    }
     let result = (|| {
         check_current(is_current)?;
         let mut reader = image::ImageReader::new(open(path, is_current)?);

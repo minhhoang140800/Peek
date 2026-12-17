@@ -512,6 +512,22 @@ fn shell_worker(shared: Arc<(Mutex<Mailbox>, ShellWake)>, notify: impl Fn()) {
                 if let Some(snapshot) =
                     shell_snapshot(folder, generation, &mut last_live_window, &current, refresh)
                 {
+                    // Peek: follow a live Explorer window exactly. Without one
+                    // (opened from another file manager), Explorer's saved view
+                    // is usually just Name; use newest modified first instead.
+                    if snapshot.source == FolderSnapshotSource::PersistedShellView {
+                        let newest = towavue_core::ListingOrder {
+                            key: OrderKey::Modified,
+                            direction: towavue_core::SortDirection::Descending,
+                        };
+                        if let Some(snapshot) = fixed::snapshot(folder, generation, newest, &current)
+                        {
+                            return Some(Completion::Snapshot(snapshot));
+                        }
+                        if !current() {
+                            return None;
+                        }
+                    }
                     return Some(Completion::Snapshot(snapshot));
                 }
                 if !current() {

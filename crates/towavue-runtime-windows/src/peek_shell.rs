@@ -19,24 +19,16 @@ pub const APP_NAME: &str = "Peek";
 const CAPABILITIES: &str = r"Software\Peek\Capabilities";
 const APPLICATION: &str = r"Software\Classes\Applications\peek.exe";
 
-pub const IMAGE_EXTENSIONS: &[&str] = &[
-    "apng", "avif", "bmp", "gif", "jfif", "jpe", "jpeg", "jpg", "png", "tif", "tiff", "webp",
-];
-pub const VIDEO_EXTENSIONS: &[&str] = &[
-    "3gp", "avi", "m2ts", "m4v", "mkv", "mov", "mp4", "mpeg", "mpg", "mts", "ogv", "ts", "webm",
-    "wmv",
-];
-pub const AUDIO_EXTENSIONS: &[&str] = &[
-    "aac", "aiff", "alac", "flac", "m4a", "mp3", "oga", "ogg", "opus", "wav", "wma",
-];
-
-fn groups() -> [(&'static str, &'static [&'static str], i32); 3] {
-    // Icon indexes are the stable PE icon resources in assets/windows.rc.
-    [
-        ("Image", IMAGE_EXTENSIONS, 2),
-        ("Video", VIDEO_EXTENSIONS, 3),
-        ("Audio", AUDIO_EXTENSIONS, 4),
-    ]
+fn groups() -> impl Iterator<Item = (&'static str, &'static [&'static str], i32)> {
+    // Same list the viewer opens. Icon indexes are the PE icon resources in
+    // assets/windows.rc.
+    towavue_core::MediaKind::EXTENSIONS
+        .iter()
+        .map(|(kind, extensions)| match kind {
+            towavue_core::MediaKind::Image => ("Image", *extensions, 2),
+            towavue_core::MediaKind::Video => ("Video", *extensions, 3),
+            towavue_core::MediaKind::Audio => ("Audio", *extensions, 4),
+        })
 }
 
 fn check(status: WIN32_ERROR) -> io::Result<()> {

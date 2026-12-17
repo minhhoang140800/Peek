@@ -31,7 +31,7 @@ pub(super) fn open(
         return None;
     }
     let path = PathBuf::from(std::env::var_os("APPDATA")?)
-        .join("towavue")
+        .join("Peek")
         .join("viewing.conf");
     let report = move |error| {
         towavue_runtime_windows::diagnostic!("Could not restore or save settings: {error}");

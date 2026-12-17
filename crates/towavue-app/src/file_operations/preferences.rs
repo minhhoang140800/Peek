@@ -7,7 +7,7 @@ const SUPPRESSED: &[u8] = b"# towavue delete confirmation v1\nconfirm_delete = f
 pub(crate) fn path() -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(|root| {
         PathBuf::from(root)
-            .join("towavue")
+            .join("Peek")
             .join("delete-confirmation.conf")
     })
 }

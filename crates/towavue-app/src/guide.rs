@@ -110,7 +110,7 @@ pub(super) fn marker(root: &Path, executable: &Path) -> PathBuf {
             .and_then(Path::parent)
             .and_then(Path::file_name)
             .is_some_and(|name| name == "target");
-    root.join("towavue").join(if development {
+    root.join("Peek").join(if development {
         "welcome-dev-v2.seen"
     } else {
         "welcome-v1.seen"

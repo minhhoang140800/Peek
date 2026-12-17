@@ -49,14 +49,14 @@ pub fn configure() {
             std::fs::copy(lib.join(format!("{library}.lib")), &destination)
                 .expect("copy native FFmpeg import library (or supply its versioned .def)");
         }
-        println!("cargo:rustc-link-arg-bin=towavue=/DELAYLOAD:{dll}");
+        println!("cargo:rustc-link-arg-bin=peek=/DELAYLOAD:{dll}");
         dlls.push(dll);
     }
     // avutil stays eager: diagnostics installs its callback before codec work.
     // No delay-unload flag: resolved addresses remain valid until process exit.
     println!("cargo:rustc-link-search=native={}", output.display());
-    println!("cargo:rustc-link-arg-bin=towavue=delayimp.lib");
-    println!("cargo:rustc-link-arg-bin=towavue=/WX:4199");
+    println!("cargo:rustc-link-arg-bin=peek=delayimp.lib");
+    println!("cargo:rustc-link-arg-bin=peek=/WX:4199");
     println!(
         "cargo:rustc-env=TOWAVUE_DELAYED_FFMPEG_DLLS={}",
         dlls.join(";")

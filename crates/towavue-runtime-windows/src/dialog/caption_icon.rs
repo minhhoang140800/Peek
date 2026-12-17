@@ -298,7 +298,7 @@ mod tests {
                 MessageBoxW(
                     Some(owner),
                     w!("Nested error check"),
-                    w!("towavue"),
+                    w!("Peek"),
                     MB_OK | MB_ICONWARNING,
                 );
             }
@@ -337,7 +337,7 @@ mod tests {
                                 MessageBoxW(
                                     None,
                                     w!("Automatic caption check"),
-                                    w!("towavue"),
+                                    w!("Peek"),
                                     MB_OK | MB_ICONWARNING
                                 ),
                                 IDOK
@@ -348,7 +348,7 @@ mod tests {
                                 cbSize: std::mem::size_of::<TASKDIALOGCONFIG>() as u32,
                                 dwFlags: TDF_ALLOW_DIALOG_CANCELLATION,
                                 dwCommonButtons: TDCBF_CANCEL_BUTTON,
-                                pszWindowTitle: w!("towavue"),
+                                pszWindowTitle: w!("Peek"),
                                 pszContent: w!("Automatic caption check"),
                                 pfCallback: (case == 7).then_some(nested_prompt),
                                 ..Default::default()

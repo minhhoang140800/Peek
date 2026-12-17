@@ -1,5 +1,5 @@
 LANGUAGE 0, 0
-1 ICON "assets/towavue.ico"
+1 ICON "assets/peek.ico"
 2 ICON "assets/image.ico"
 3 ICON "assets/video.ico"
 4 ICON "assets/audio.ico"
@@ -17,12 +17,12 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName", "sheeta\0"
-            VALUE "FileDescription", "towavue media viewer\0"
+            VALUE "CompanyName", "Peek\0"
+            VALUE "FileDescription", "Peek photo and video viewer\0"
             VALUE "FileVersion", "@VERSION@\0"
-            VALUE "InternalName", "towavue\0"
-            VALUE "OriginalFilename", "towavue.exe\0"
-            VALUE "ProductName", "towavue\0"
+            VALUE "InternalName", "peek\0"
+            VALUE "OriginalFilename", "peek.exe\0"
+            VALUE "ProductName", "Peek\0"
             VALUE "ProductVersion", "@VERSION@\0"
         END
     END

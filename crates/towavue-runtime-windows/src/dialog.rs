@@ -558,7 +558,7 @@ pub fn show_prompt(
                 MessageBoxW(
                     Some(HWND(native_owner as *mut _)),
                     PCWSTR(message.as_ptr()),
-                    windows::core::w!("towavue"),
+                    windows::core::w!("Peek"),
                     flags,
                 )
             };

@@ -637,6 +637,12 @@ fn paint_menu_logo(painter: &egui::Painter, rect: Rect, shift: f32, hover: f32, 
     let point = |x: f32, y: f32| {
         bounds.min + egui::vec2((x - 0.5) / 16.0, (y - 0.5) / 16.0) * bounds.size()
     };
+    // Peek mark at rest: a thin eye with a play-triangle pupil. The gesture
+    // arrows below take over while the menu is being dragged or opened.
+    if shift <= 0.0 && arrows.iter().all(|amount| *amount <= 0.0) {
+        paint_peek_mark(painter, rect, hover);
+        return;
+    }
     let outer = 0.5;
     let inner = egui::lerp((6.46 * 17.0 / 16.71)..=6.61, shift) - hover * (1.68 * 17.0 / 16.71);
     let offset = shift * (17.0 - outer - inner);
@@ -675,6 +681,37 @@ fn paint_menu_logo(painter: &egui::Painter, rect: Rect, shift: f32, hover: f32, 
             ));
         }
     }
+}
+
+fn paint_peek_mark(painter: &egui::Painter, rect: Rect, hover: f32) {
+    let stroke = Stroke::new(1.2 + 0.2 * hover, FOREGROUND);
+    let center = rect.center();
+    let half_width = rect.width() * 0.5 - stroke.width;
+    let half_height = rect.height() * 0.3;
+    let steps = 16;
+    let lid = |sign: f32| -> Vec<Pos2> {
+        (0..=steps)
+            .map(|step| {
+                let t = step as f32 / steps as f32;
+                let x = center.x - half_width + 2.0 * half_width * t;
+                let y = center.y + sign * half_height * (std::f32::consts::PI * t).sin().powf(1.15);
+                Pos2::new(x, y)
+            })
+            .collect()
+    };
+    painter.add(egui::Shape::line(lid(-1.0), stroke));
+    painter.add(egui::Shape::line(lid(1.0), stroke));
+    let size = rect.height() * 0.2;
+    let x = center.x + size * 0.18;
+    painter.add(egui::Shape::convex_polygon(
+        vec![
+            Pos2::new(x - size * 0.8, center.y - size),
+            Pos2::new(x + size * 0.95, center.y),
+            Pos2::new(x - size * 0.8, center.y + size),
+        ],
+        FOREGROUND,
+        Stroke::NONE,
+    ));
 }
 
 #[cfg(test)]

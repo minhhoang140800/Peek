@@ -465,7 +465,7 @@ fn metadata_ui_all_fields_modes_invalid_text_cancel_focus_and_compact_layout() {
                 .platform_output
                 .accesskit_update
                 .expect("tree"),
-            "towavue menu",
+            "Peek menu",
         );
         frame(
             &mut app,

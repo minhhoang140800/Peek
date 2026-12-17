@@ -22,7 +22,7 @@ use windows::core::{PCWSTR, w};
 #[cfg(test)]
 mod tests;
 
-const CLASS: PCWSTR = w!("towavue-launch-v1");
+const CLASS: PCWSTR = w!("peek-launch-v1");
 const PROTOCOL: usize = 0x7476_0001;
 const TAB_PROTOCOL: usize = 0x7476_0002;
 const MAX_UNITS: usize = 32_768;
@@ -82,7 +82,7 @@ impl LaunchServer {
         let executable = std::env::current_exe()?.canonicalize()?;
         // SAFETY: the current-process pseudo handle is borrowed, never closed.
         let user = unsafe { process_user(GetCurrentProcess())? };
-        let identity = format!("towavue-v1-{user}-{}", executable.display());
+        let identity = format!("peek-v1-{user}-{}", executable.display());
         start_or_forward_target(&identity, &executable, path, new_window, Box::new(notify))
     }
 }
@@ -189,7 +189,7 @@ fn start_or_forward_target(
     let payload = encode(path)?;
     let title = wide(identity);
     let marker_name = wide(&format!(
-        "Local\\towavue-launch-{:08x}",
+        "Local\\peek-launch-{:08x}",
         crc32fast::hash(identity.as_bytes())
     ));
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -215,7 +215,7 @@ fn start_or_forward_target(
         }
         if Instant::now() >= deadline {
             return Err(io::Error::other(
-                "existing towavue host did not become ready; no duplicate window was started",
+                "existing Peek host did not become ready; no duplicate window was started",
             ));
         }
         thread::sleep(Duration::from_millis(10));
@@ -277,7 +277,7 @@ fn forward(window: HWND, executable: &Path, payload: &[u16], new_window: bool) -
         };
         if sent.0 == 0 || accepted != 1 {
             return Err(io::Error::other(
-                "could not confirm the new window in the existing towavue host; it may still open; no duplicate was started",
+                "could not confirm the new window in the existing Peek host; it may still open; no duplicate was started",
             ));
         }
     }

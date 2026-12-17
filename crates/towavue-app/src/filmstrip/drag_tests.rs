@@ -2137,7 +2137,7 @@ fn filmstrip_allows_logo_menu_for_pointer_keyboard_and_accessibility() {
             let (id, node) = tree
                 .nodes
                 .iter()
-                .find(|(_, node)| node.label() == Some("towavue menu"))
+                .find(|(_, node)| node.label() == Some("Peek menu"))
                 .expect("logo");
             let action = |action| {
                 egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {

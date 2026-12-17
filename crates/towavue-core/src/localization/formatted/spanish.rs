@@ -186,7 +186,7 @@ pub fn update_unavailable(error: &str) -> String {
 
 pub fn language_restart_failed(error: &str) -> String {
     format!(
-        "towavue no pudo reiniciarse: {error}\nInicie towavue manualmente para aplicar el idioma guardado."
+        "Peek no pudo reiniciarse: {error}\nInicie Peek manualmente para aplicar el idioma guardado."
     )
 }
 
@@ -310,7 +310,7 @@ pub fn configuration_invalid_shortcut(line: usize) -> String {
 
 pub fn configuration_fallback(details: &str, file_menu: &str, reload: &str) -> String {
     format!(
-        "Se están usando los valores integrados para los siguientes ajustes. Los archivos de configuración existentes no se han modificado.\n\n{details}\n\nCorrija estos archivos y luego elija {file_menu} > {reload} en el menú de towavue."
+        "Se están usando los valores integrados para los siguientes ajustes. Los archivos de configuración existentes no se han modificado.\n\n{details}\n\nCorrija estos archivos y luego elija {file_menu} > {reload} en el menú de Peek."
     )
 }
 
@@ -718,7 +718,7 @@ pub fn native_delete(path: &str, retained: &str) -> String {
 }
 
 pub fn native_about_title(version: &str) -> String {
-    format!("towavue / Versión {version}")
+    format!("Peek / Versión {version}")
 }
 
 pub fn native_about_content(license: &str) -> String {
@@ -735,7 +735,7 @@ pub fn native_extension_mismatch(format: &str) -> String {
 
 pub fn native_update_notice(version: &str, failed: &str) -> String {
     format!(
-        "La versión {version} se descargó y está lista para instalar.{failed}\n\nLa instalación puede tardar varios minutos. towavue se cerrará y se reabrirá automáticamente."
+        "La versión {version} se descargó y está lista para instalar.{failed}\n\nLa instalación puede tardar varios minutos. Peek se cerrará y se reabrirá automáticamente."
     )
 }
 

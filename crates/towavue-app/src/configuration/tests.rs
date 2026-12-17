@@ -8,7 +8,7 @@ fn japanese_configuration_warning_uses_host_language_after_loading_and_preserves
     ) else {
         return;
     };
-    let config = root.join("config").join("towavue");
+    let config = root.join("config").join("Peek");
     std::fs::create_dir_all(&config).expect("owned config directory");
     // Diagnostics preserve APPDATA's spelling, including Windows short aliases.
     // The isolated fixture root is canonicalized independently.
@@ -164,7 +164,7 @@ fn configuration_paths_keep_owned_causes_through_boxed_window_failures() {
         let root = PathBuf::from("C:/owned/日本語 {settings}");
         assert_eq!(
             path(Some(root.clone().into_os_string()), name).expect("explicit root"),
-            root.join("towavue").join(name)
+            root.join("Peek").join(name)
         );
     }
     let native = std::io::Error::other("APPDATA is unavailable");

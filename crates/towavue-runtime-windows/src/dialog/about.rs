@@ -138,7 +138,7 @@ mod tests {
         ));
         assert!(!english.contains("Creator:"));
         let title = formatted::native_about_title(Language::Japanese, "1.0.3");
-        assert_eq!(title, "towavue / バージョン 1.0.3");
+        assert_eq!(title, "Peek / バージョン 1.0.3");
         let content = formatted::native_about_content(Language::Japanese, "Apache-2.0");
         assert!(content.contains("Apache-2.0") && content.contains("Windows用メディアビューアー"));
         for href in ["author", "repository", "website"] {

@@ -15,7 +15,7 @@ impl State {
         let Some(root) = std::env::var_os("APPDATA").filter(|root| !root.is_empty()) else {
             return Self::default();
         };
-        let path = PathBuf::from(root).join("towavue").join("language.conf");
+        let path = PathBuf::from(root).join("Peek").join("language.conf");
         match LanguagePreferences::open(path, move |result| {
             if let Err(error) = &result {
                 towavue_runtime_windows::diagnostic!("towavue: could not save language: {error}");

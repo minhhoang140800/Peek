@@ -301,7 +301,7 @@ fn tab_scrollbar_fills_lower_gutter_and_keeps_title_controls_aligned() {
                 (bar.y1 as f32 - border).abs() <= 0.5 / density,
                 "{bar:?}, border={border}"
             );
-            for label in ["towavue menu", "gutter-19.png"] {
+            for label in ["Peek menu", "gutter-19.png"] {
                 let bounds = tree
                     .nodes
                     .iter()

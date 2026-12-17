@@ -1214,7 +1214,7 @@ fn gallery_logo_middle_click_and_tab_drag_use_the_shared_actions() {
     let bounds = tree
         .nodes
         .iter()
-        .find(|(_, node)| node.label() == Some("towavue menu"))
+        .find(|(_, node)| node.label() == Some("Peek menu"))
         .expect("menu")
         .1
         .bounds()

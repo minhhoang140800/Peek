@@ -20,7 +20,7 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         ffmpeg::configure();
         println!("cargo:rerun-if-changed=assets/windows.rc");
-        for icon in ["towavue", "image", "video", "audio"] {
+        for icon in ["peek", "image", "video", "audio"] {
             println!("cargo:rerun-if-changed=assets/{icon}.ico");
         }
         println!("cargo:rerun-if-env-changed=CARGO_PKG_VERSION");
@@ -32,7 +32,7 @@ fn main() {
             .find(|path| path.is_file())
             .expect("Windows SDK resource compiler rc.exe");
         let resource = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("Cargo output"))
-            .join("towavue.res");
+            .join("peek.res");
         let version = std::env::var("CARGO_PKG_VERSION").expect("Cargo version");
         let components: Vec<u16> = version
             .split('.')

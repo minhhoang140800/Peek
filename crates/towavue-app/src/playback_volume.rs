@@ -27,7 +27,7 @@ pub(super) fn open_preferences(
         return (PlaybackVolume::default(), None);
     };
     let path = PathBuf::from(root)
-        .join("towavue")
+        .join("Peek")
         .join("playback-volume.conf");
     match towavue_runtime_windows::PlaybackVolumePreferences::open(path, move |error| {
         towavue_runtime_windows::diagnostic!("towavue: could not save playback volume: {error}");

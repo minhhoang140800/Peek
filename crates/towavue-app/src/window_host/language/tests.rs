@@ -8,7 +8,7 @@ fn language_selection_is_durable_shared_and_does_not_restart_or_change_live_wind
         return;
     };
     let mut host = WindowHost::new(None, None).expect("host");
-    let path = root.join("config/towavue/language.conf");
+    let path = root.join("config/Peek/language.conf");
     let (send, receive) = std::sync::mpsc::channel();
     host.language.store = Some(
         LanguagePreferences::open(path.clone(), move |result| {
@@ -112,7 +112,7 @@ fn language_save_failure_preserves_selection_and_closed_owner_notice_moves_to_a_
     let mut host = WindowHost::new(None, None).expect("host");
     let first = *host.windows.keys().next().expect("first");
     let second = host.add_application(None).expect("second");
-    let path = root.join("config/towavue/language.conf");
+    let path = root.join("config/Peek/language.conf");
     let (send, receive) = std::sync::mpsc::channel();
     host.language.store = Some(
         LanguagePreferences::open(path.clone(), move |result| {

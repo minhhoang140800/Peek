@@ -60,7 +60,7 @@ mod tests {
         let Some(root) = crate::tests::isolated_test_root(NAME) else {
             return;
         };
-        let path = root.join("config/towavue/language.conf");
+        let path = root.join("config/Peek/language.conf");
         let marker = root.join("restarted-process.txt");
         let LaunchRole::Primary(server) =
             LaunchServer::start_or_forward_target(None, false, |request| {

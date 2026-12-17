@@ -8,7 +8,7 @@ pub(super) fn open() -> Option<WindowPlacementPreferences> {
         return None;
     }
     let path = PathBuf::from(std::env::var_os("APPDATA")?)
-        .join("towavue")
+        .join("Peek")
         .join("window-placement.conf");
     match WindowPlacementPreferences::open(path) {
         Ok(store) => Some(store),

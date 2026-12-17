@@ -204,7 +204,7 @@ impl Installation {
             .map_err(io::Error::other)?;
         let local = unsafe { folder.to_string() }.map_err(io::Error::other);
         unsafe { CoTaskMemFree(Some(folder.0.cast())) };
-        let store = UpdateStore::new(PathBuf::from(local?).join("towavue").join("updates"));
+        let store = UpdateStore::new(PathBuf::from(local?).join("Peek").join("updates"));
         let context = Self { directory, store };
         if context.available(installed, registry_string)? {
             Ok(Discovery::Ready(context))

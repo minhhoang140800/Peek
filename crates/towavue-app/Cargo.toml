@@ -12,7 +12,7 @@ presentation-verification = ["towavue-runtime-windows/presentation-verification"
 shell-lifecycle-verification = ["towavue-runtime-windows/shell-lifecycle-verification"]
 
 [[bin]]
-name = "towavue"
+name = "peek"
 path = "src/main.rs"
 
 [dependencies]

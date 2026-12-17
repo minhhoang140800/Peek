@@ -296,7 +296,7 @@ mod tests {
         );
         assert_eq!(
             batch_label(&files, Language::English, true),
-            "Open in towavue (5) · Image 2 (group) · Video 1 · Audio 1"
+            "Open in Peek (5) · Image 2 (group) · Video 1 · Audio 1"
         );
         for language in [
             Language::English,
@@ -377,7 +377,7 @@ mod tests {
                     let label = if local {
                         "Open in new tab"
                     } else {
-                        "Open in towavue"
+                        "Open in Peek"
                     };
                     policy.description.refine(&path, label);
                     target.DragOver(keys, point, &mut effect)?;
@@ -421,10 +421,10 @@ mod tests {
         let data = file_data(&path)?;
         let description = Description::default();
         let read = || read_description(&data).ok_or("missing Shell description");
-        description.enter(&data, std::slice::from_ref(&path), "Open in towavue");
+        description.enter(&data, std::slice::from_ref(&path), "Open in Peek");
         description.update(DROPEFFECT_COPY);
         assert_eq!({ read()?.szMessage }, {
-            payload(Some("Open in towavue")).szMessage
+            payload(Some("Open in Peek")).szMessage
         });
         description.refine(&path, "新規タブで開く");
         description.update(DROPEFFECT_COPY);

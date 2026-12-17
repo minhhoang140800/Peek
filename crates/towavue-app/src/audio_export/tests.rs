@@ -352,7 +352,7 @@ fn audio_export_controls_apply_cancel_restore_focus_and_fit_compact_windows() {
     // Use the actual menu widget's ID, not a fabricated focus target.
     let output = frame(&mut app, size, vec![]);
     let tree = output.platform_output.accesskit_update.expect("tree");
-    let menu = node(&tree, "towavue menu");
+    let menu = node(&tree, "Peek menu");
     frame(
         &mut app,
         size,

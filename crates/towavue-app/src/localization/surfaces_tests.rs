@@ -300,7 +300,7 @@ fn japanese_toolbar_and_status_keep_tab_and_playback_action_identity() {
         assert!(
             tree.nodes
                 .iter()
-                .any(|(_, node)| node.label() == Some("towavue メニュー"))
+                .any(|(_, node)| node.label() == Some("Peek メニュー"))
         );
         let close = "タブを閉じる: 日本語{original}.mp4";
         let node = &tree

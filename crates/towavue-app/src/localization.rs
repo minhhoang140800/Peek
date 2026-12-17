@@ -70,7 +70,7 @@ mod tests {
         let mut app = Application::new(None, |_| {}).expect("app");
         app.ui_context = Some(context.clone());
         app.state = PlaybackState::Paused;
-        assert_eq!(app.title(), "ギャラリー — towavue (一時停止)");
+        assert_eq!(app.title(), "ギャラリー — Peek (一時停止)");
         let path = root.join("日本語{original}.png");
         let tab = app.tabs.open_new(path.clone(), MediaKind::Image);
         app.path = Some(path);
@@ -92,7 +92,7 @@ mod tests {
                 set_language(&context, language);
                 assert_eq!(
                     app.title(),
-                    format!("日本語{{original}}.png * — towavue ({label})")
+                    format!("日本語{{original}}.png * — Peek ({label})")
                 );
             }
         }

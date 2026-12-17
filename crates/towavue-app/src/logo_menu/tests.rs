@@ -188,7 +188,7 @@ fn setup(root: &Path) -> (Application<fn(AppEvent)>, egui::Pos2) {
     let bounds = tree
         .nodes
         .iter()
-        .find(|(_, node)| node.label() == Some("towavue menu"))
+        .find(|(_, node)| node.label() == Some("Peek menu"))
         .expect("logo")
         .1
         .bounds()
@@ -683,13 +683,13 @@ fn logo_drag_cancellation_never_replays_a_click_and_plain_uia_click_still_opens_
             .expect("tree");
         assert_ne!(
             tree.focus,
-            node(&tree, "towavue menu"),
+            node(&tree, "Peek menu"),
             "cancelled pointer gesture leaves no logo focus: {mode}"
         );
         frame(
             &mut app,
             size,
-            vec![access(node(&tree, "towavue menu"), None)],
+            vec![access(node(&tree, "Peek menu"), None)],
         );
         for _ in 0..3 {
             frame(&mut app, size, vec![]);
@@ -969,7 +969,7 @@ pub(crate) fn hardware_round_trip<N: Fn(AppEvent) + Send + Sync + 'static>(
         let bounds = tree
             .nodes
             .iter()
-            .find(|(_, node)| node.label() == Some("towavue menu"))
+            .find(|(_, node)| node.label() == Some("Peek menu"))
             .expect("logo")
             .1
             .bounds()
@@ -1175,7 +1175,7 @@ fn pointer_menu_dismissal_does_not_leave_logo_focused_or_highlighted() {
             .accesskit_update
             .as_ref()
             .expect("tree");
-        let logo = node(tree, "towavue menu");
+        let logo = node(tree, "Peek menu");
         let artwork = |output: &egui::FullOutput| -> Vec<egui::Shape> {
             output
                 .shapes
@@ -1257,7 +1257,7 @@ fn keyboard_logo_entry_restores_focus_after_escape() {
             .platform_output
             .accesskit_update
             .expect("tree");
-        let logo = node(&tree, "towavue menu");
+        let logo = node(&tree, "Peek menu");
         frame(
             &mut app,
             size,
@@ -1320,7 +1320,7 @@ fn root_menu_highlights_keep_both_corners_inside_equal_padding() {
         frame(
             &mut app,
             size,
-            vec![access(node(&tree, "towavue menu"), None)],
+            vec![access(node(&tree, "Peek menu"), None)],
         );
         for _ in 0..4 {
             frame(&mut app, size, vec![]);

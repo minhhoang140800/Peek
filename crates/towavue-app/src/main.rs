@@ -280,7 +280,7 @@ fn initial_path_from(
         return Ok(None);
     };
     if arguments.next().is_some() {
-        return Err("towavue accepts at most one media file or folder".into());
+        return Err("Peek accepts at most one media file or folder".into());
     }
     let path = PathBuf::from(path);
     if !path.exists() {
@@ -12283,7 +12283,7 @@ where
             && let Some(export) = &self.active_export
         {
             return format!(
-                "{name} — towavue ({} {:.1}s)",
+                "{name} — Peek ({} {:.1}s)",
                 if export.job.is_save() {
                     Text::Saving.in_language(language)
                 } else {
@@ -12300,7 +12300,7 @@ where
             PlaybackState::Faulted => Text::StateFaulted,
         }
         .in_language(language);
-        format!("{name} — towavue ({state})")
+        format!("{name} — Peek ({state})")
     }
 
     fn command_hint(&self, command: CommandId, title: &str) -> String {
@@ -14280,7 +14280,7 @@ mod tests {
         ) else {
             return;
         };
-        let config = root.join("config/towavue");
+        let config = root.join("config/Peek");
         std::fs::create_dir_all(&config).expect("isolated settings directory");
         let shortcut_path = config.join("shortcuts.conf");
         let grid_path = config.join("grid.conf");
@@ -14353,7 +14353,7 @@ mod tests {
         ) else {
             return;
         };
-        let config = root.join("config/towavue");
+        let config = root.join("config/Peek");
         std::fs::create_dir_all(&config).expect("owned settings");
         let shortcut_path = config.join("shortcuts.conf");
         let grid_path = config.join("grid.conf");
@@ -14402,7 +14402,7 @@ mod tests {
         };
         let config = root.join("config");
         std::fs::create_dir(&config).expect("isolated APPDATA");
-        let blocked = config.join("towavue");
+        let blocked = config.join("Peek");
         std::fs::write(&blocked, b"preserve existing file").expect("directory collision");
         let app = Application::new(None, |_| {}).expect("settings storage is recoverable");
         let warning = app
@@ -14421,7 +14421,7 @@ mod tests {
         let app = Application::new(None, |_| {}).expect("first-run settings can now be created");
         assert!(app.configuration_warning.is_none());
         assert!(app.shortcut_path.is_file());
-        assert!(!config.join("towavue/grid.conf").exists());
+        assert!(!config.join("Peek/grid.conf").exists());
     }
 
     #[test]
@@ -14700,7 +14700,7 @@ mod tests {
                     .iter()
                     .any(|(_, node)| node.label() == Some("Search commands"))
             );
-            for label in ["towavue menu", "Reading mode (B)", "Close tab: image.png"] {
+            for label in ["Peek menu", "Reading mode (B)", "Close tab: image.png"] {
                 let (id, node) = tree
                     .nodes
                     .iter()
@@ -14734,7 +14734,7 @@ mod tests {
         assert!(
             tree.nodes
                 .iter()
-                .any(|(_, node)| node.label() == Some("towavue menu") && !node.is_disabled()),
+                .any(|(_, node)| node.label() == Some("Peek menu") && !node.is_disabled()),
             "the restored palette leaves the outside logo menu available"
         );
         app.palette_open = false;
@@ -14742,7 +14742,7 @@ mod tests {
         assert!(
             tree.nodes
                 .iter()
-                .any(|(_, node)| node.label() == Some("towavue menu") && !node.is_disabled())
+                .any(|(_, node)| node.label() == Some("Peek menu") && !node.is_disabled())
         );
         for _ in 0..5 {
             let (tree, _) = frame(&mut app, vec![]);
@@ -14857,7 +14857,7 @@ mod tests {
         });
         let tree = output.platform_output.accesskit_update.expect("tree");
         assert!(tree.nodes.iter().any(|(_, node)| {
-            node.label() == Some("towavue menu")
+            node.label() == Some("Peek menu")
                 && node.role() == egui::accesskit::Role::Button
                 && node.supports_action(egui::accesskit::Action::Click)
         }));
@@ -14897,7 +14897,7 @@ mod tests {
         let logo = tree
             .nodes
             .iter()
-            .find(|(_, node)| node.label() == Some("towavue menu"))
+            .find(|(_, node)| node.label() == Some("Peek menu"))
             .expect("logo")
             .0;
         let key = |key| egui::Event::Key {
@@ -15108,10 +15108,10 @@ mod tests {
         let logo = tree
             .nodes
             .iter()
-            .find(|(_, node)| node.label() == Some("towavue menu"))
+            .find(|(_, node)| node.label() == Some("Peek menu"))
             .expect("logo")
             .0;
-        for label in ["towavue menu", "View", "Show command palette"] {
+        for label in ["Peek menu", "View", "Show command palette"] {
             let tree = frame(&mut app, vec![]);
             let target = tree
                 .nodes
@@ -15174,7 +15174,7 @@ mod tests {
         };
         for _ in 0..3 {
             for command in ["Rotate clockwise", "Undo edit"] {
-                let tree = invoke(&mut app, "towavue menu");
+                let tree = invoke(&mut app, "Peek menu");
                 let focused = tree.nodes.iter().find(|(id, _)| *id == tree.focus);
                 assert!(
                     focused.is_some_and(|(_, node)| node.label() == Some("Search")),
@@ -15203,7 +15203,7 @@ mod tests {
                 );
                 assert_eq!(app.edits[&tab].is_dirty(), command == "Rotate clockwise");
                 if command == "Rotate clockwise" {
-                    let tree = invoke(&mut app, "towavue menu");
+                    let tree = invoke(&mut app, "Peek menu");
                     assert!(tree.nodes.iter().any(|(_, node)| {
                         (node.label() == Some("Edit added (source unchanged)")
                             || node.value() == Some("Edit added (source unchanged)"))
@@ -16911,7 +16911,7 @@ mod tests {
                 );
                 let tree = output.platform_output.accesskit_update.expect("tree");
                 for label in [
-                    "towavue menu",
+                    "Peek menu",
                     "title-layout.png",
                     "Close tab: title-layout.png",
                 ] {
@@ -17019,7 +17019,7 @@ mod tests {
                             egui::pos2(rect.x1 as f32, rect.y1 as f32),
                         )
                     };
-                    let logo = bounds("towavue menu");
+                    let logo = bounds("Peek menu");
                     let gap = (2.0 * density).round() / density;
                     assert!(
                         (logo.left() - gap).abs() <= 1.0 / 64.0,

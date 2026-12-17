@@ -199,7 +199,7 @@ impl PreviewCache {
         let root = std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .ok_or(PreviewError::NoLocalAppData)?
-            .join("towavue")
+            .join("Peek")
             .join("preview-cache");
         Self::new(root)
     }

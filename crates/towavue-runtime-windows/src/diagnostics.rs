@@ -48,7 +48,7 @@ pub fn start_diagnostics() -> io::Result<Diagnostics> {
         .map_err(io::Error::other)?;
     let local = unsafe { folder.to_string() }.map_err(io::Error::other);
     unsafe { CoTaskMemFree(Some(folder.0.cast())) };
-    let guard = start_at(&PathBuf::from(local?).join("towavue").join("logs"))?;
+    let guard = start_at(&PathBuf::from(local?).join("Peek").join("logs"))?;
     SINK.set(guard.sender.clone())
         .map_err(|_| io::Error::other("Diagnostics already initialized"))?;
     let previous = std::panic::take_hook();

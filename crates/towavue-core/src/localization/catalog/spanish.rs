@@ -707,7 +707,7 @@ pub(super) const fn text(key: Text) -> &'static str {
         Text::RecycledFolderRefreshFailed => "Archivo reciclado; no se pudo actualizar la carpeta.",
         Text::FileRecycled => "Archivo movido a la Papelera de reciclaje.",
         Text::CloseDialogBeforeDrop => "Cierra el diálogo antes de soltar archivos.",
-        Text::FolderOrderFallback => "Orden del Explorador no disponible; se usa orden natural por nombre",
+        Text::FolderOrderFallback => "No hay ventana del Explorador para esta carpeta; se muestran primero los modificados más recientes",
         Text::LicenseGuideRevealed => "Guía de licencia y fuentes seleccionada en el Explorador.",
         Text::SelectionNonempty => "Los bordes de la selección deben dejar un rectángulo no vacío",
         Text::WaitForResampling => "Espera a que termine el remuestreo de la imagen",
@@ -1290,6 +1290,11 @@ pub(super) const fn text(key: Text) -> &'static str {
         Text::DropSubtitle => "Cargar subtítulos",
         Text::CommandAbout => "Acerca de Peek",
         Text::CommandCheckForUpdates => "Buscar actualizaciones",
+        Text::CommandSettings => "Configuración",
+        Text::CommandSetDefaultApp => "Hacer de Peek la aplicación predeterminada",
+        Text::NativeSettingsContent => "Aplicación predeterminada: Windows abre la página de aplicaciones predeterminadas de Peek. Elige Establecer como predeterminado para usar Peek con todos los tipos de foto, video y audio compatibles.
+
+Actualizaciones: Peek busca nuevas versiones en GitHub automáticamente.",
         Text::CommandCloseTab => "Cerrar pestaña",
         Text::CommandNextTab => "Siguiente pestaña",
         Text::CommandPreviousTab => "Pestaña anterior",

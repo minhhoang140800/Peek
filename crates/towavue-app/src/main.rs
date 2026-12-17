@@ -207,6 +207,19 @@ fn main() -> Result<(), Box<dyn Error>> {
     if std::env::var_os("TOWAVUE_VERIFY_SEEK").is_some() {
         return window_host::verify_reference_seek();
     }
+    // Installer hooks: Shell registration only, no window.
+    match std::env::args_os().nth(1).as_deref().and_then(|a| a.to_str()) {
+        Some("--register") => {
+            return Ok(towavue_runtime_windows::peek_shell::register(
+                &std::env::current_exe()?,
+            )?);
+        }
+        Some("--unregister") => {
+            towavue_runtime_windows::peek_shell::unregister();
+            return Ok(());
+        }
+        _ => {}
+    }
     let _diagnostics = towavue_runtime_windows::start_diagnostics().ok();
     let result = run();
     if let Err(error) = &result {
@@ -8405,6 +8418,8 @@ where
                 }
             }
             CommandId::CheckForUpdates => (self.notify)(AppEvent::Update(updates::Action::Check)),
+            CommandId::Settings => self.open_settings(),
+            CommandId::SetDefaultApp => self.set_default_app(),
             CommandId::ShowLicenses => self.show_licenses(),
             CommandId::Welcome => self.open_guide(None),
             CommandId::About => self.open_about(),

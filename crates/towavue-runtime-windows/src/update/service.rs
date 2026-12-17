@@ -1,3 +1,4 @@
+#![allow(dead_code)] // towavue's signed updater, kept for upstream merges; Peek uses peek_service.
 //! One blocking worker owns disk/network work and the installer helper. UI
 //! messages contain values only; dropping a stale event cannot launch Setup.
 use super::{PendingHandoff, StartupUpdate, UpdateError, UpdatePhase, UpdateStore};

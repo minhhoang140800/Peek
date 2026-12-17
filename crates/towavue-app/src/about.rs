@@ -1,5 +1,5 @@
 use crate::{AppEvent, Application};
-use towavue_runtime_windows::{AboutEvent, AboutResponse, show_about};
+use towavue_runtime_windows::{AboutEvent, AboutResponse, show_about, show_settings};
 
 impl<N: Fn(AppEvent) + Send + Sync + 'static> Application<N> {
     pub(super) fn open_about(&mut self) {
@@ -36,6 +36,45 @@ impl<N: Fn(AppEvent) + Send + Sync + 'static> Application<N> {
         self.request_redraw();
     }
 
+    pub(super) fn open_settings(&mut self) {
+        if self.modal_input_blocked() {
+            return;
+        }
+        #[cfg(test)]
+        if self
+            .window
+            .as_ref()
+            .is_none_or(|window| window.is_visible() == Some(false))
+        {
+            self.about_open = true;
+            return;
+        }
+        let Some(window) = self.window.clone() else {
+            return;
+        };
+        let notify = std::sync::Arc::clone(&self.notify);
+        match show_settings(
+            self.language(),
+            window,
+            env!("CARGO_PKG_VERSION"),
+            move |event| notify(AppEvent::About(event)),
+        ) {
+            Ok(()) => self.about_open = true,
+            Err(error) => self.set_status(towavue_core::localization::formatted::about_failed(
+                self.language(),
+                &error.message(self.language()),
+            )),
+        }
+        self.request_redraw();
+    }
+
+    pub(super) fn set_default_app(&mut self) {
+        if let Err(error) = towavue_runtime_windows::peek_shell::open_default_apps_settings() {
+            self.set_status(format!("Could not register Peek with Windows: {error}"));
+            self.request_redraw();
+        }
+    }
+
     pub(super) fn handle_about(&mut self, event: AboutEvent) {
         if !self.about_open {
             return;
@@ -54,6 +93,10 @@ impl<N: Fn(AppEvent) + Send + Sync + 'static> Application<N> {
                 self.refresh_pointer_position();
                 match result {
                     Ok(AboutResponse::Licenses) => self.show_licenses(),
+                    Ok(AboutResponse::DefaultApp) => self.set_default_app(),
+                    Ok(AboutResponse::CheckForUpdates) => {
+                        (self.notify)(AppEvent::Update(crate::updates::Action::Check))
+                    }
                     Ok(AboutResponse::Close) => {}
                     Err(error) => {
                         self.set_status(towavue_core::localization::formatted::about_failed(

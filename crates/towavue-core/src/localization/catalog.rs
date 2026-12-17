@@ -728,7 +728,7 @@ messages! {
     RecycledFolderRefreshFailed => ("File recycled; the folder could not be refreshed.", "ファイルをごみ箱へ移動しましたが、フォルダーの表示を更新できませんでした。", "Файл перемещён в корзину; не удалось обновить папку."),
     FileRecycled => ("File moved to the Recycle Bin.", "ファイルをごみ箱へ移動しました。", "Файл перемещён в корзину."),
     CloseDialogBeforeDrop => ("Close the dialog before dropping files.", "ファイルをドロップする前にダイアログを閉じてください。", "Закройте диалог, прежде чем перетаскивать файлы."),
-    FolderOrderFallback => ("Explorer order unavailable; using natural-name order", "エクスプローラーの並び順を取得できないため、ファイル名の自然順で表示します", "Порядок Explorer недоступен; используется естественный порядок имён"),
+    FolderOrderFallback => ("No Explorer window for this folder; showing newest modified first", "このフォルダーのエクスプローラーが見つからないため、更新日時の新しい順で表示します", "Окно Explorer для этой папки не найдено; сначала новые по дате изменения"),
     LicenseGuideRevealed => ("License and source guide selected in Explorer.", "ライセンスとソースコードの案内をエクスプローラーで選択しました。", "Лицензия и руководство по исходному коду выбраны в Explorer."),
     SelectionNonempty => ("Selection edges must leave a non-empty rectangle", "選択範囲の幅と高さが0にならないように指定してください", "Границы выделения должны оставлять непустой прямоугольник"),
     WaitForResampling => ("Wait for image resampling to finish", "画像の再サンプリングが終わるまでお待ちください", "Дождитесь завершения пересэмплирования изображения"),
@@ -1311,6 +1311,15 @@ messages! {
     DropSubtitle => ("Load subtitles", "字幕を読み込む", "Загрузить субтитры"),
     CommandAbout => ("About Peek", "Peekについて", "О программе"),
     CommandCheckForUpdates => ("Check for updates", "更新を確認", "Проверить обновления"),
+    CommandSettings => ("Settings", "設定", "Настройки"),
+    CommandSetDefaultApp => ("Make Peek the default app", "Peek を既定のアプリにする", "Сделать Peek приложением по умолчанию"),
+    NativeSettingsContent => ("Default app: Windows opens Peek's own Default apps page. Choose Set default there to use Peek for every supported photo, video and audio type.
+
+Updates: Peek checks GitHub for new releases automatically. Check for updates looks now.", "既定のアプリ: Windows の Peek 用「既定のアプリ」ページが開きます。そこで「既定値に設定」を選ぶと、対応する写真・動画・音声のすべてで Peek が使われます。
+
+更新: Peek は GitHub の新しいリリースを自動で確認します。「更新を確認」ですぐに確認できます。", "Приложение по умолчанию: Windows откроет страницу Peek в разделе приложений по умолчанию. Выберите там «Установить по умолчанию».
+
+Обновления: Peek автоматически проверяет новые выпуски на GitHub."),
     CommandCloseTab => ("Close tab", "タブを閉じる", "Закрыть вкладку"),
     CommandNextTab => ("Next tab", "次のタブ", "Следующая вкладка"),
     CommandPreviousTab => ("Previous tab", "前のタブ", "Предыдущая вкладка"),

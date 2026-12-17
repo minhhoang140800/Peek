@@ -1260,16 +1260,27 @@ fn fallback_snapshot(
         let identity = parse_path(&path)
             .map(|pidl| pidl.identity())
             .unwrap_or_else(|| path_identity(&path));
-        items.push(FolderMediaItem {
-            identity,
-            path,
-            kind,
-        });
+        // Peek: without a live Explorer view (e.g. opened from another file
+        // manager), list newest-modified first; ties fall back to natural name.
+        let modified = entry.metadata().and_then(|metadata| metadata.modified()).ok();
+        items.push((
+            modified,
+            FolderMediaItem {
+                identity,
+                path,
+                kind,
+            },
+        ));
     }
     if !current() {
         return None;
     }
-    items.sort_by(|left, right| natural_path_cmp(&left.path, &right.path));
+    items.sort_by(|(left_time, left), (right_time, right)| {
+        right_time
+            .cmp(left_time)
+            .then_with(|| natural_path_cmp(&left.path, &right.path))
+    });
+    let items: Vec<FolderMediaItem> = items.into_iter().map(|(_, item)| item).collect();
     if !current() {
         return None;
     }

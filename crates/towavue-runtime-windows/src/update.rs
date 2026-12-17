@@ -5,11 +5,13 @@ mod errors;
 mod handoff;
 mod helper_error;
 mod http;
+mod peek_service;
 mod service;
 mod storage;
 pub use errors::UpdateError;
 pub use handoff::PendingHandoff;
-pub use service::{UpdateEvent, UpdateService};
+pub use peek_service::UpdateService;
+pub use service::UpdateEvent;
 pub use storage::{CachedUpdate, StartupUpdate, UpdatePhase, UpdateStore};
 
 use crate::Cancellation;

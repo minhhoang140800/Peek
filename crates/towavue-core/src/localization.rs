@@ -68,6 +68,8 @@ pub const fn command_text(command: CommandId) -> Text {
         CommandId::Welcome => Text::CommandWelcome,
         CommandId::About => Text::CommandAbout,
         CommandId::CheckForUpdates => Text::CommandCheckForUpdates,
+        CommandId::Settings => Text::CommandSettings,
+        CommandId::SetDefaultApp => Text::CommandSetDefaultApp,
         CommandId::CloseTab => Text::CommandCloseTab,
         CommandId::NextTab => Text::CommandNextTab,
         CommandId::PreviousTab => Text::CommandPreviousTab,

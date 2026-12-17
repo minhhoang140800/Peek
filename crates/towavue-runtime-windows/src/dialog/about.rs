@@ -7,11 +7,15 @@ use windows::Win32::UI::Controls::{
 use windows::core::HRESULT;
 
 const LICENSES: i32 = 100;
+const DEFAULT_APP: i32 = 101;
+const CHECK_UPDATES: i32 = 102;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AboutResponse {
     Close,
     Licenses,
+    DefaultApp,
+    CheckForUpdates,
 }
 
 pub enum AboutEvent {
@@ -28,6 +32,28 @@ pub fn show_about(
     license: &'static str,
     notify: impl Fn(AboutEvent) + Send + Sync + 'static,
 ) -> Result<(), DialogError> {
+    show_about_or_settings(language, owner, version, license, false, notify)
+}
+
+/// Peek's Settings: the same modal lifecycle as About, with Default app and
+/// update actions as its buttons.
+pub fn show_settings(
+    language: Language,
+    owner: Arc<impl HasWindowHandle + Send + Sync + 'static>,
+    version: &'static str,
+    notify: impl Fn(AboutEvent) + Send + Sync + 'static,
+) -> Result<(), DialogError> {
+    show_about_or_settings(language, owner, version, "", true, notify)
+}
+
+fn show_about_or_settings(
+    language: Language,
+    owner: Arc<impl HasWindowHandle + Send + Sync + 'static>,
+    version: &'static str,
+    license: &'static str,
+    settings: bool,
+    notify: impl Fn(AboutEvent) + Send + Sync + 'static,
+) -> Result<(), DialogError> {
     let native_owner = dialog_owner(owner.as_ref())?;
     let notify = Arc::new(notify);
     let completed = Arc::clone(&notify);
@@ -39,16 +65,39 @@ pub fn show_about(
             unsafe { OleInitialize(None) }?;
             let _apartment = DialogApartment;
             let title = wide(&formatted::native_about_title(language, version));
-            let content = wide(&formatted::native_about_content(language, license));
-            let window_title = wide(Text::CommandAbout.in_language(language));
+            let content = wide(&if settings {
+                Text::NativeSettingsContent.in_language(language).to_owned()
+            } else {
+                formatted::native_about_content(language, license)
+            });
+            let window_title = wide(
+                if settings {
+                    Text::CommandSettings
+                } else {
+                    Text::CommandAbout
+                }
+                .in_language(language),
+            );
             let callback = Callback {
                 notify: notify.as_ref(),
             };
-            let labels = button_labels(
+            let about_labels = button_labels(
                 language,
                 [(LICENSES, Text::NativeLicenses), (IDOK.0, Text::NativeOk)],
             );
-            let buttons = labels.each_ref().map(button_view);
+            let settings_labels = button_labels(
+                language,
+                [
+                    (DEFAULT_APP, Text::CommandSetDefaultApp),
+                    (CHECK_UPDATES, Text::CommandCheckForUpdates),
+                    (IDOK.0, Text::NativeOk),
+                ],
+            );
+            let buttons: Vec<_> = if settings {
+                settings_labels.iter().map(button_view).collect()
+            } else {
+                about_labels.iter().map(button_view).collect()
+            };
             let config = TASKDIALOGCONFIG {
                 cbSize: std::mem::size_of::<TASKDIALOGCONFIG>() as u32,
                 hwndParent: HWND(native_owner as *mut _),
@@ -116,10 +165,11 @@ fn project_link(href: &[u16]) -> Option<ProjectLink> {
 }
 
 fn response(button: i32) -> AboutResponse {
-    if button == LICENSES {
-        AboutResponse::Licenses
-    } else {
-        AboutResponse::Close
+    match button {
+        LICENSES => AboutResponse::Licenses,
+        DEFAULT_APP => AboutResponse::DefaultApp,
+        CHECK_UPDATES => AboutResponse::CheckForUpdates,
+        _ => AboutResponse::Close,
     }
 }
 

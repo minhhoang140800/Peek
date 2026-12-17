@@ -25,9 +25,9 @@ impl ProjectLink {
                     return;
                 }
                 let url = match self {
-                    Self::Author => w!("https://linktr.ee/sheetau"),
-                    Self::Repository => w!("https://github.com/sheetau/towavue"),
-                    Self::Website => w!("https://sheetau.github.io/towavue/"),
+                    Self::Author => w!("https://github.com/minhhoang140800"),
+                    Self::Repository => w!("https://github.com/minhhoang140800/Peek"),
+                    Self::Website => w!("https://github.com/minhhoang140800/Peek"),
                 };
                 // SAFETY: static, NUL-terminated HTTPS literals; no parameters,
                 // working directory, borrowed window or returned owned handle.

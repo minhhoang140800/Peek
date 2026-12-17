@@ -324,7 +324,13 @@ const MENUS: &[(Text, &[&[CommandId]])] = &[
     ),
     (
         Text::MenuHelp,
-        &[&[Welcome], &[ShowLicenses], &[CheckForUpdates], &[About]],
+        &[
+            &[Settings],
+            &[SetDefaultApp, CheckForUpdates],
+            &[Welcome],
+            &[ShowLicenses],
+            &[About],
+        ],
     ),
 ];
 

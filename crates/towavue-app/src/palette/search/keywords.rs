@@ -37,6 +37,8 @@ pub(super) fn phrases(command: CommandId) -> &'static str {
         SearchCurrentFolders => "find folders|filter directories|フォルダー検索",
         ShowLicenses => "copyright|third party notices|ライセンス|著作権",
         CheckForUpdates => "upgrade|latest version|更新確認|アップデート",
+        Settings => "preferences|options|configuration|設定",
+        SetDefaultApp => "default app|file association|open with|既定のアプリ",
         Welcome => "welcome|guide|tutorial|使い方|はじめに|ガイド|руководство|guía",
         About => "version|app information|バージョン|アプリ情報",
         CloseTab => "dismiss tab|タブを閉じる",

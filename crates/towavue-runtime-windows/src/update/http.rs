@@ -88,7 +88,7 @@ pub(super) fn get(
     // confined to this worker; system/user proxy discovery uses Windows settings.
     let session = Handle::new(unsafe {
         WinHttpOpen(
-            w!("towavue-updater/1"),
+            w!("peek-updater/1"),
             WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
             PCWSTR::null(),
             PCWSTR::null(),

@@ -222,6 +222,15 @@ fn main() -> Result<(), Box<dyn Error>> {
         _ => {}
     }
     let _diagnostics = towavue_runtime_windows::start_diagnostics().ok();
+    // Peek 0.1.2 copied network videos into this folder; that cache is gone.
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        let stale = PathBuf::from(local).join("Peek").join("net-cache");
+        if stale.is_absolute() && stale.is_dir() {
+            let _ = std::thread::Builder::new()
+                .name("peek-net-cache-cleanup".into())
+                .spawn(move || std::fs::remove_dir_all(stale));
+        }
+    }
     let result = run();
     if let Err(error) = &result {
         towavue_runtime_windows::diagnostic!("Startup or event loop failed: {error}");

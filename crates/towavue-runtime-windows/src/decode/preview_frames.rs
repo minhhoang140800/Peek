@@ -78,7 +78,7 @@ pub(crate) fn preview_video_frames_for_track(
     ffmpeg::init()?;
     let mut input = match input {
         Some(input) => input,
-        None => format::input(&crate::net_cache::playback_source(path))?,
+        None => format::input(path)?,
     };
     let config = video_tracks::selected_config(&input, track)?;
     let orientation = VideoOrientation::from_bytes(config.display_matrix.as_deref())?;

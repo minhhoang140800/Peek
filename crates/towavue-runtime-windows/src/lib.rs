@@ -95,7 +95,6 @@ mod presentation_verification;
 mod preview;
 mod preview_loader;
 mod project_link;
-pub mod net_cache;
 pub mod peek_shell;
 pub mod update;
 #[cfg(feature = "presentation-verification")]

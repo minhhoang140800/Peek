@@ -928,9 +928,6 @@ pub(crate) struct ParallelInput {
     recover_corrupt_audio: bool,
     audio_checkpoints: AudioCheckpoints,
     retained_hardware: Option<hardware_reuse::Retained>,
-    // Peek: network source still read over the share (its local copy was not
-    // ready when this input opened).
-    network_source: Option<std::path::PathBuf>,
 }
 
 /// A single track's demux input handed back only after its decode workers join.
@@ -1097,25 +1094,11 @@ impl ParallelInput {
         ffmpeg::init()?;
         #[cfg(feature = "presentation-verification")]
         let probe = crate::burst_verification::InputProbeTrace::start(path);
-        // Peek: open the local copy of a network source when it is ready.
-        let source = crate::net_cache::playback_source(path);
-        let input = format::input(&source)?;
+        let input = format::input(path)?;
         #[cfg(feature = "presentation-verification")]
         drop(probe);
         check_cancelled(cancelled)?;
-        let mut opened = Self::from_input(path, input);
-        if source == path && crate::net_cache::is_network(path) {
-            opened.network_source = Some(path.to_owned());
-        }
-        Ok(opened)
-    }
-
-    /// Peek: a reused input that still reads over the network once its local
-    /// copy has finished; callers reopen so later seeks read the local copy.
-    pub(crate) fn local_copy_available(&self) -> bool {
-        self.network_source
-            .as_deref()
-            .is_some_and(crate::net_cache::cached_copy_ready)
+        Ok(Self::from_input(path, input))
     }
 
     fn from_input(path: &Path, input: format::context::Input) -> Self {
@@ -1129,7 +1112,6 @@ impl ParallelInput {
             recover_corrupt_audio: false,
             audio_checkpoints: AudioCheckpoints::new(path),
             retained_hardware: None,
-            network_source: None,
         }
     }
 

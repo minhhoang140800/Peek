@@ -1342,7 +1342,8 @@ fn preview_pixels(
     }
     let mut rows = crate::image::thumbnail::Rows::new(source_width, source_height, width, height);
     for (y, row) in pixels.chunks_exact(source_width as usize * 4).enumerate() {
-        if !current() {
+        // Peek: cancellation checks may touch the file system; poll every 64 rows.
+        if y % 64 == 0 && !current() {
             return None;
         }
         rows.push(y as u32, |x| {

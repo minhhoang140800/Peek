@@ -797,9 +797,11 @@ impl ImageLoader {
                     shared.1.notify_all();
                 }
                 if let Some(previews) = &previews {
-                    previews.remember_image(&path, &image, &|| {
-                        current() && ImageStamp::read(&path) == Some(stamp)
-                    });
+                    // Peek: check the source once, not on every thumbnail row. Each
+                    // ImageStamp::read opens the file; on SMB ~1920 opens took minutes
+                    // and blocked the next image waiting for this worker.
+                    let unchanged = ImageStamp::read(&path) == Some(stamp);
+                    previews.remember_image(&path, &image, &|| unchanged && current());
                 }
             }
         });
@@ -991,7 +993,11 @@ fn run_worker(
                     return;
                 }
                 let Some(previews) = &previews else { return };
-                previews.remember_pixels(&path, width, height, pixels, &preview_current);
+                // Peek: one source check for the whole thumbnail (see prefetch).
+                let unchanged = stamp.is_some() && ImageStamp::read(&path) == stamp;
+                previews.remember_pixels(&path, width, height, pixels, &|| {
+                    unchanged && is_current()
+                });
                 if let Ok(Some(preview)) = previews.cached_image(&path) {
                     publish_preview(preview);
                 }

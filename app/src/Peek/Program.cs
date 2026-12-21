@@ -1,0 +1,63 @@
+using System.IO.Pipes;
+using Avalonia;
+
+namespace Peek;
+
+static class Program
+{
+    static readonly string PipeName = "peek-2-" + Environment.UserName;
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        // Installer hooks: no window.
+        if (args.Length > 0 && args[0] == "--register") { Shell.Register(Environment.ProcessPath!); return 0; }
+        if (args.Length > 0 && args[0] == "--unregister") { Shell.Unregister(); return 0; }
+
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write("crash: " + e.ExceptionObject);
+        TaskScheduler.UnobservedTaskException += (_, e) => { Log.Write("task: " + e.Exception); e.SetObserved(); };
+        if (args.Length > 1 && args[0] == "--cmd") return Forward("cmd:" + args[1]) ? 0 : 1;
+
+        var path = args.Where(a => a != "--" && !a.StartsWith("--")).LastOrDefault();
+        if (path != null)
+        {
+            try { path = Path.GetFullPath(path); } catch { path = null; }
+        }
+
+        // One Peek window: a second launch hands its file to the running one and exits.
+        using var mutex = new Mutex(true, "Local\\" + PipeName, out bool first);
+        if (!first)
+        {
+            // The first instance may still be starting its pipe; retry briefly.
+            for (int attempt = 0; attempt < 4; attempt++)
+                if (Forward(path ?? "")) return 0;
+        }
+
+        App.InitialPath = path;
+        App.PipeName = first ? PipeName : null;
+        return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
+
+    static bool Forward(string path)
+    {
+        try
+        {
+            using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.Out);
+            pipe.Connect(1500);
+            using var writer = new StreamWriter(pipe);
+            writer.WriteLine(path);
+            writer.Flush();
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static AppBuilder BuildAvaloniaApp() =>
+        AppBuilder.Configure<App>()
+            .UsePlatformDetect()
+            .With(new Win32PlatformOptions { RenderingMode = new[] { Win32RenderingMode.AngleEgl, Win32RenderingMode.Software } })
+            .LogToTrace();
+}

@@ -1,0 +1,254 @@
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace Peek;
+
+/// <summary>
+/// Thin libmpv client. Every call from the UI is asynchronous (never waits on the
+/// mpv core), and events are read on one background thread that only stores the
+/// latest values. The UI polls those values a few times per second, so playback
+/// never queues per-frame work on the UI thread.
+/// </summary>
+public sealed class Mpv : IDisposable
+{
+    const string Lib = "libmpv-2.dll";
+
+    [DllImport(Lib)] static extern IntPtr mpv_create();
+    [DllImport(Lib)] static extern int mpv_initialize(IntPtr ctx);
+    [DllImport(Lib)] static extern void mpv_terminate_destroy(IntPtr ctx);
+    [DllImport(Lib)] static extern int mpv_set_option_string(IntPtr ctx, byte[] name, byte[] value);
+    [DllImport(Lib)] static extern int mpv_command_async(IntPtr ctx, ulong reply, IntPtr[] args);
+    [DllImport(Lib)] static extern int mpv_set_property_async(IntPtr ctx, ulong reply, byte[] name, int format, ref double data);
+    [DllImport(Lib)] static extern int mpv_observe_property(IntPtr ctx, ulong reply, byte[] name, int format);
+    [DllImport(Lib)] static extern IntPtr mpv_wait_event(IntPtr ctx, double timeout);
+    [DllImport(Lib)] static extern void mpv_wakeup(IntPtr ctx);
+
+    const int FormatString = 1, FormatFlag = 3, FormatDouble = 5;
+    const int EventShutdown = 1, EventCommandReply = 5, EventStartFile = 6, EventEndFile = 7, EventFileLoaded = 8,
+        EventClientMessage = 16, EventPropertyChange = 22;
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MpvEvent { public int Id; public int Error; public ulong Reply; public IntPtr Data; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct MpvProperty { public IntPtr Name; public int Format; public IntPtr Data; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct MpvClientMessage { public int Count; public IntPtr Args; }
+
+    IntPtr _ctx;
+    readonly IntPtr _handle;
+    readonly Thread _events;
+    volatile bool _disposed;
+    long _nextReply = 1000;
+    readonly Dictionary<ulong, Action<bool>> _replies = new();
+
+    // Latest values, written by the event thread, read by the UI timer.
+    public volatile bool Paused;
+    public volatile bool Ended;
+    public volatile bool Loaded;
+    volatile bool _started;
+    long _entry = -1;
+    double _time, _duration;
+    public double Time { get => Volatile.Read(ref _time); private set => Volatile.Write(ref _time, value); }
+    public double Duration { get => Volatile.Read(ref _duration); private set => Volatile.Write(ref _duration, value); }
+    public volatile string? VideoSize;
+
+    /// <summary>Raised on the event thread for mpv key bindings (script-message peek ...).</summary>
+    public event Action<string>? Message;
+    /// <summary>Raised on the event thread when a file finished loading or failed.</summary>
+    public event Action<bool>? FileLoaded;
+
+    public Mpv(IntPtr hostWindow)
+    {
+        _ctx = mpv_create();
+        if (_ctx == IntPtr.Zero) throw new InvalidOperationException("libmpv could not start");
+        _handle = _ctx;
+        // Rendering and decoding stay inside mpv; Peek only sends commands.
+        Option("wid", hostWindow.ToInt64().ToString());
+        Option("vo", "gpu");
+        Option("gpu-api", "d3d11");
+        Option("hwdec", "auto-safe");
+        Option("keep-open", "yes");
+        Option("idle", "yes");
+        Option("osc", "no");
+        Option("osd-level", "0");
+        Option("input-default-bindings", "no");
+        Option("input-vo-keyboard", "no");
+        Option("input-builtin-bindings", "no");
+        Option("cursor-autohide", "no");
+        Option("force-window", "yes");
+        Option("background-color", "#000000");
+        Option("background", "color");
+        Option("cache", "yes");
+        Option("demuxer-max-bytes", "64MiB");
+        Option("demuxer-max-back-bytes", "16MiB");
+        Option("demuxer-readahead-secs", "10");
+        Option("hr-seek", "yes");
+        Option("screenshot-format", "png");
+        Option("screenshot-png-compression", "3");
+        Option("audio-display", "no");
+        Option("terminal", "no");
+        Option("msg-level", "all=no");
+        Option("config", "no");
+        Option("load-scripts", "no");
+        Option("ytdl", "no");
+        var log = Environment.GetEnvironmentVariable("PEEK_MPV_LOG");
+        if (!string.IsNullOrEmpty(log)) { Option("log-file", log); Option("msg-level", "all=v"); }
+        if (mpv_initialize(_ctx) < 0)
+        {
+            mpv_terminate_destroy(_ctx);
+            _ctx = IntPtr.Zero;
+            throw new InvalidOperationException("libmpv could not initialize");
+        }
+        Observe(1, "time-pos", FormatDouble);
+        Observe(2, "duration", FormatDouble);
+        Observe(3, "pause", FormatFlag);
+        Observe(4, "eof-reached", FormatFlag);
+        // Mouse actions on the video surface come back as script messages.
+        Command("keybind", "MBTN_LEFT", "script-message peek click");
+        Command("keybind", "MBTN_LEFT_DBL", "script-message peek dblclick");
+        Command("keybind", "Ctrl+WHEEL_UP", "script-message peek zoom-in");
+        Command("keybind", "Ctrl+WHEEL_DOWN", "script-message peek zoom-out");
+        _events = new Thread(EventLoop) { IsBackground = true, Name = "mpv-events", Priority = ThreadPriority.BelowNormal };
+        _events.Start();
+    }
+
+    static byte[] U8(string text) => Encoding.UTF8.GetBytes(text + "\0");
+
+    void Option(string name, string value) => mpv_set_option_string(_ctx, U8(name), U8(value));
+
+    void Observe(ulong id, string name, int format) => mpv_observe_property(_ctx, id, U8(name), format);
+
+    public void Command(params string[] args) => CommandWithReply(null, args);
+
+    public void CommandWithReply(Action<bool>? done, params string[] args)
+    {
+        if (_ctx == IntPtr.Zero) return;
+        var handles = new IntPtr[args.Length + 1];
+        try
+        {
+            for (int i = 0; i < args.Length; i++)
+            {
+                var bytes = U8(args[i]);
+                handles[i] = Marshal.AllocHGlobal(bytes.Length);
+                Marshal.Copy(bytes, 0, handles[i], bytes.Length);
+            }
+            ulong reply = 0;
+            if (done != null)
+            {
+                reply = (ulong)Interlocked.Increment(ref _nextReply);
+                lock (_replies) _replies[reply] = done;
+            }
+            // mpv copies the arguments before returning.
+            if (mpv_command_async(_ctx, reply, handles) < 0 && done != null)
+            {
+                lock (_replies) _replies.Remove(reply);
+                done(false);
+            }
+        }
+        finally
+        {
+            foreach (var handle in handles)
+                if (handle != IntPtr.Zero) Marshal.FreeHGlobal(handle);
+        }
+    }
+
+    public void SetDouble(string name, double value)
+    {
+        if (_ctx == IntPtr.Zero) return;
+        mpv_set_property_async(_ctx, 0, U8(name), FormatDouble, ref value);
+    }
+
+    public void SetString(string name, string value) => Command("set", name, value);
+
+    public void Load(string path)
+    {
+        Loaded = false;
+        _started = false;
+        Ended = false;
+        Time = 0;
+        Duration = 0;
+        VideoSize = null;
+        Command("loadfile", path, "replace");
+        Command("set", "pause", "no");
+    }
+
+    public void Stop() => Command("stop");
+
+    void EventLoop()
+    {
+        while (!_disposed)
+        {
+            var pointer = mpv_wait_event(_handle, -1);
+            if (_disposed) return;
+            if (pointer == IntPtr.Zero) continue;
+            var ev = Marshal.PtrToStructure<MpvEvent>(pointer);
+            switch (ev.Id)
+            {
+                case EventShutdown:
+                    return;
+                case EventPropertyChange:
+                    ReadProperty(ev);
+                    break;
+                case EventFileLoaded:
+                    Loaded = true;
+                    Ended = false;
+                    FileLoaded?.Invoke(true);
+                    break;
+                case EventStartFile:
+                    // mpv_event_start_file { int64 playlist_entry_id }
+                    Interlocked.Exchange(ref _entry, Marshal.ReadInt64(ev.Data));
+                    _started = true;
+                    break;
+                case EventEndFile:
+                    // mpv_event_end_file { int reason; int error; int64 playlist_entry_id; ... }.
+                    // Only an error (reason 4) of the newest started entry counts; the
+                    // replaced file also ends after every loadfile.
+                    if (_started && !Loaded && Marshal.ReadInt32(ev.Data) == 4
+                        && Marshal.ReadInt64(ev.Data, 8) == Interlocked.Read(ref _entry))
+                        FileLoaded?.Invoke(false);
+                    break;
+                case EventCommandReply:
+                    Action<bool>? done = null;
+                    lock (_replies)
+                        if (_replies.Remove(ev.Reply, out var found)) done = found;
+                    done?.Invoke(ev.Error >= 0);
+                    break;
+                case EventClientMessage:
+                    var message = Marshal.PtrToStructure<MpvClientMessage>(ev.Data);
+                    if (message.Count >= 2)
+                    {
+                        var first = Marshal.PtrToStringUTF8(Marshal.ReadIntPtr(message.Args, 0));
+                        var second = Marshal.PtrToStringUTF8(Marshal.ReadIntPtr(message.Args, IntPtr.Size));
+                        if (first == "peek" && second != null) Message?.Invoke(second);
+                    }
+                    break;
+            }
+        }
+    }
+
+    void ReadProperty(MpvEvent ev)
+    {
+        var property = Marshal.PtrToStructure<MpvProperty>(ev.Data);
+        bool has = property.Format != 0 && property.Data != IntPtr.Zero;
+        switch (ev.Reply)
+        {
+            case 1: Time = has ? Marshal.PtrToStructure<double>(property.Data) : 0; break;
+            case 2: Duration = has ? Marshal.PtrToStructure<double>(property.Data) : 0; break;
+            case 3: Paused = has && Marshal.ReadInt32(property.Data) != 0; break;
+            case 4: Ended = has && Marshal.ReadInt32(property.Data) != 0; break;
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        var ctx = _ctx;
+        _ctx = IntPtr.Zero;
+        if (ctx == IntPtr.Zero) return;
+        mpv_wakeup(ctx);
+        // Destroying mpv can wait for its threads; do it off the UI thread.
+        // The event thread exits after the wakeup; only then is the context destroyed.
+        new Thread(() => { _events.Join(); mpv_terminate_destroy(ctx); }) { IsBackground = true }.Start();
+    }
+}

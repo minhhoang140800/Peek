@@ -9,7 +9,7 @@ using Avalonia.Threading;
 
 namespace Peek;
 
-public sealed class MainWindow : Window
+public sealed partial class MainWindow : Window
 {
     // ---- palette ----
     static readonly IBrush Bg = Brush.Parse("#0f0f0f");
@@ -17,7 +17,7 @@ public sealed class MainWindow : Window
     static readonly IBrush Text = Brush.Parse("#f1f1f1");
     static readonly IBrush Dim = Brush.Parse("#a3a3a3");
     static readonly IBrush Faint = Brush.Parse("#6b6b6b");
-    static readonly IBrush EdgeFill = new SolidColorBrush(Color.FromArgb(0x55, 0x80, 0x80, 0x80));
+    static readonly IBrush EdgeFill = new SolidColorBrush(Color.FromArgb(0x2E, 0xA0, 0xA0, 0xA0));
 
     // ---- icons (24x24 paths) ----
     const string IconPlay = "M8 5.5v13a1 1 0 0 0 1.5.86l10.3-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z";
@@ -91,6 +91,7 @@ public sealed class MainWindow : Window
     readonly DispatcherTimer _clickTimer;
     bool _lastPaused = true;
     int _lastSecond = -1;
+    int _mouseTicks;
     double _lastDuration = -1;
     string? _pendingMedia;
     Updater.Release? _available;
@@ -115,6 +116,12 @@ public sealed class MainWindow : Window
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DropEvent, OnDrop);
         AddHandler(KeyDownEvent, OnKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        AddHandler(PointerWheelChangedEvent, (_, e) =>
+        {
+            if (_kind != MediaKind.Video || !e.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
+            StepZoom(e.Delta.Y > 0 ? 1 : -1, null);
+            e.Handled = true;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
         BuildTitle();
         BuildStage();
@@ -153,20 +160,21 @@ public sealed class MainWindow : Window
     // Layout
     // =====================================================================
 
-    static Avalonia.Controls.Shapes.Path MakeIcon(string data, bool filled = false, double size = 18, IBrush? brush = null)
+    /// <summary>Icon drawn in a fixed 24x24 box scaled to size, so every glyph keeps its
+    /// position inside the box (centred chevrons, dots on the caption line).</summary>
+    static Control MakeIcon(string data, bool filled = false, double size = 18, IBrush? brush = null)
     {
         var path = new Avalonia.Controls.Shapes.Path
         {
             Data = Geometry.Parse(data),
-            Width = size,
-            Height = size,
-            Stretch = Stretch.Uniform,
             StrokeThickness = filled ? 0 : 1.7,
             StrokeLineCap = PenLineCap.Round,
             StrokeJoin = PenLineJoin.Round,
         };
         if (filled) path.Fill = brush ?? Text; else path.Stroke = brush ?? Text;
-        return path;
+        var box = new Canvas { Width = 24, Height = 24 };
+        box.Children.Add(path);
+        return new Viewbox { Width = size, Height = size, Stretch = Stretch.Uniform, Child = box };
     }
 
     static Button FlatButton(object content, string tip, double minWidth = 36)
@@ -274,7 +282,16 @@ public sealed class MainWindow : Window
             // Click on the audio area or empty stage toggles playback, like the video surface.
             if (_kind == MediaKind.Audio && e.GetCurrentPoint(_stage).Properties.IsLeftButtonPressed) TogglePause();
         };
-        _imageView.ZoomChanged += () => _imageZoomButton.Content = _imageView.IsFit ? "Vừa khung" : $"{_imageView.ZoomPercent:0}%";
+        _imageView.ZoomChanged += () =>
+        {
+            _imageZoomButton.Content = _imageView.IsFit ? "Vừa khung" : $"{_imageView.ZoomPercent:0}%";
+            _imageZoomButton.Foreground = _imageView.IsFit ? Dim : Text;
+        };
+        _imageView.WheelZoom += (step, at) => StepZoom(step, at);
+        _videoHost.Clicked += () => { _clickTimer.Stop(); _clickTimer.Start(); ReclaimKeyboard(); };
+        _videoHost.DoubleClicked += () => { _clickTimer.Stop(); ToggleFullscreen(); ReclaimKeyboard(); };
+        _videoHost.ZoomWheel += step => StepZoom(step, null);
+        _videoHost.Pan += PanVideo;
     }
 
     void BuildControls()
@@ -294,17 +311,17 @@ public sealed class MainWindow : Window
         _volume.Changed += value => SetVolume(value * 100);
         _volume.Margin = new Thickness(0, 0, 10, 0);
         _time.VerticalAlignment = VerticalAlignment.Center;
-        _speedButton.Content = "1×";
+        _speedButton.Content = "x1";
         CopyLook(FlatButton(null!, "Tốc độ"), _speedButton);
         _speedButton.Foreground = Dim;
         _speedButton.Click += (_, _) => OpenSpeedMenu();
         _shotButton.Content = MakeIcon(IconCamera);
         CopyLook(FlatButton(null!, "Chụp khung hình (Ctrl+S)"), _shotButton);
         _shotButton.Click += (_, _) => Screenshot();
-        _zoomButton.Content = "100%";
-        CopyLook(FlatButton(null!, "Zoom: Ctrl + lăn chuột. Bấm để về vừa khung"), _zoomButton);
+        _zoomButton.Content = "Vừa khung";
+        CopyLook(FlatButton(null!, "Zoom (Ctrl + lăn chuột, chuột giữa để kéo)"), _zoomButton);
         _zoomButton.Foreground = Dim;
-        _zoomButton.Click += (_, _) => SetVideoZoom(0);
+        _zoomButton.Click += (_, _) => OpenZoomMenu(_zoomButton);
         var full = FlatButton(MakeIcon(IconFull), "Toàn màn hình (F11)");
         full.Click += (_, _) => ToggleFullscreen();
 
@@ -340,13 +357,9 @@ public sealed class MainWindow : Window
         _imageInfo.FontSize = 12;
         _imageInfo.Margin = new Thickness(14, 0, 0, 0);
         _imageZoomButton.Content = "Vừa khung";
-        CopyLook(FlatButton(null!, "Zoom: Ctrl + lăn chuột. Bấm để chuyển vừa khung / 100%"), _imageZoomButton);
+        CopyLook(FlatButton(null!, "Zoom (Ctrl + lăn chuột, kéo chuột để di ảnh)"), _imageZoomButton);
         _imageZoomButton.Foreground = Dim;
-        _imageZoomButton.Click += (_, _) =>
-        {
-            if (_imageView.IsFit) _imageView.ToggleActual(new Point(_imageView.Bounds.Width / 2, _imageView.Bounds.Height / 2));
-            else _imageView.ResetFit();
-        };
+        _imageZoomButton.Click += (_, _) => OpenZoomMenu(_imageZoomButton);
         var imageLeft = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         imageLeft.Children.Add(prev);
         imageLeft.Children.Add(next);
@@ -356,10 +369,13 @@ public sealed class MainWindow : Window
         _imageRow.ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto");
         _imageRow.Height = 46;
         _imageRow.Margin = new Thickness(10, 0);
-        Grid.SetColumn(_imageZoomButton, 2);
+        var imageRight = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Spacing = 2 };
+        Grid.SetColumn(imageRight, 2);
         _imageZoomButton.VerticalAlignment = VerticalAlignment.Center;
         _imageRow.Children.Add(imageLeft);
-        _imageRow.Children.Add(_imageZoomButton);
+        _imageRow.Children.Add(imageRight);
+        BuildTools(imageRight);
+        imageRight.Children.Add(_imageZoomButton);
 
         _seekBar.Seek += (seconds, final) => _mpv?.Command("seek", seconds.ToString(System.Globalization.CultureInfo.InvariantCulture), final ? "absolute+exact" : "absolute+keyframes");
         _seekBar.HoverChanged += ShowHoverTime;
@@ -377,11 +393,12 @@ public sealed class MainWindow : Window
         {
             var bar = new Border
             {
-                Width = 56,
+                Width = 48,
                 CornerRadius = new CornerRadius(10),
                 Background = EdgeFill,
+                Opacity = 0.9,
                 Cursor = new Cursor(StandardCursorType.Hand),
-                Child = new ContentControl { Content = MakeIcon(left ? IconPrev : IconNext, false, 26), Foreground = Text, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+                Child = new ContentControl { Content = MakeIcon(left ? IconPrev : IconNext, false, 28, Brush.Parse("#d8d8d8")), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
             };
             bool goBack = left;
             bar.PointerPressed += (_, e) => { if (e.GetCurrentPoint(bar).Properties.IsLeftButtonPressed) { Navigate(goBack ? -1 : 1); e.Handled = true; } };
@@ -443,8 +460,13 @@ public sealed class MainWindow : Window
         _message.IsVisible = true;
     }
 
-    public void Open(string path)
+    IntPtr _launcher;
+
+    public void Open(string path) => Open(path, IntPtr.Zero);
+
+    public void Open(string path, IntPtr launcher)
     {
+        _launcher = launcher;
         Log.Write("open " + path);
         if (Media.KindOf(path) != MediaKind.None)
         {
@@ -457,7 +479,7 @@ public sealed class MainWindow : Window
         _listCancel?.Cancel();
         var cancel = _listCancel = new CancellationTokenSource();
         var order = _settings.Order;
-        _ = Task.Run(() => Directory.Exists(path) ? FolderList.Load(path, order) : null, cancel.Token).ContinueWith(task =>
+        _ = Task.Run(() => Directory.Exists(path) ? FolderList.Load(path, order, _launcher) : null, cancel.Token).ContinueWith(task =>
         {
             Dispatcher.UIThread.Post(() =>
             {
@@ -479,7 +501,8 @@ public sealed class MainWindow : Window
         _listCancel?.Cancel();
         var cancel = _listCancel = new CancellationTokenSource();
         var order = _settings.Order;
-        _ = Task.Run(() => FolderList.Load(folder, order), cancel.Token).ContinueWith(task =>
+        var launcherWindow = _launcher;
+        _ = Task.Run(() => FolderList.Load(folder, order, launcherWindow), cancel.Token).ContinueWith(task =>
         {
             if (task.IsCanceled || task.IsFaulted || cancel.IsCancellationRequested) return;
             Dispatcher.UIThread.Post(() =>
@@ -501,7 +524,20 @@ public sealed class MainWindow : Window
 
     void UpdatePosition()
     {
-        _position.Text = _index >= 0 ? $"{_index + 1} / {_list.Count}" : "";
+        if (_index >= 0)
+        {
+            // Position among files of the same kind, the ones next/previous walk through.
+            var kind = _list[_index].Kind;
+            int rank = 0, total = 0;
+            for (int i = 0; i < _list.Count; i++)
+            {
+                if (_list[i].Kind != kind) continue;
+                total++;
+                if (i <= _index) rank++;
+            }
+            _position.Text = $"{rank} / {total}";
+        }
+        else _position.Text = "";
         _orderLabel.Text = _settings.Order switch
         {
             ListOrder.Explorer => "Theo Explorer",
@@ -510,18 +546,33 @@ public sealed class MainWindow : Window
         };
     }
 
-    void Navigate(int step)
+    async void Navigate(int step)
     {
-        if (_list.Count == 0 || _index < 0) return;
-        int next = (_index + step + _list.Count) % _list.Count;
-        if (next == _index) return;
+        if (Editing && !await LeaveToolAsync()) return;
+        int next = Neighbor(step);
+        if (next < 0) return;
         _index = next;
         Show(_list[next].Path);
         UpdatePosition();
     }
 
+    /// <summary>Index of the previous/next file of the same kind (image, video or audio),
+    /// wrapping around the folder; -1 when there is no other file of that kind.</summary>
+    int Neighbor(int step)
+    {
+        if (_list.Count == 0 || _index < 0) return -1;
+        var kind = _list[_index].Kind;
+        for (int i = 1; i < _list.Count; i++)
+        {
+            int at = ((_index + step * i) % _list.Count + _list.Count) % _list.Count;
+            if (_list[at].Kind == kind) return at;
+        }
+        return -1;
+    }
+
     void Show(string path)
     {
+        if (Editing) EndTool();
         _current = path;
         _kind = Media.KindOf(path);
         _fileName.Text = Path.GetFileName(path);
@@ -561,7 +612,7 @@ public sealed class MainWindow : Window
         _prefetchCancel?.Cancel();
         if (_cache.TryGetValue(path, out var cached))
         {
-            Display(cached);
+            Display(cached, path);
             Prefetch();
             return;
         }
@@ -580,7 +631,7 @@ public sealed class MainWindow : Window
                 _message.IsVisible = false;
                 if (task.IsCompletedSuccessfully)
                 {
-                    Display(Remember(path, task.Result));
+                    Display(Remember(path, task.Result), path);
                     Prefetch();
                 }
                 else
@@ -595,9 +646,12 @@ public sealed class MainWindow : Window
         });
     }
 
-    void Display(LoadedImage image)
+    string? _shownPath;
+
+    void Display(LoadedImage image, string? path = null)
     {
         _shown = image;
+        if (path != null) _shownPath = path;
         _imageView.Show(image);
         int w = image.SourceWidth, h = image.SourceHeight;
         if (image.Orientation >= 5) (w, h) = (h, w);
@@ -610,7 +664,7 @@ public sealed class MainWindow : Window
     {
         if (_cache.TryGetValue(path, out var existing))
         {
-            if (!ReferenceEquals(existing, image) && !ReferenceEquals(image, _shown)) image.Bitmap.Dispose();
+            if (!ReferenceEquals(existing, image) && !ReferenceEquals(image, _shown)) image.Dispose();
             return existing;
         }
         _cache[path] = image;
@@ -622,7 +676,7 @@ public sealed class MainWindow : Window
                 && !(_cache.TryGetValue(p, out var c) && ReferenceEquals(c, _shown)));
             if (old == null) break;
             _cacheOrder.Remove(old);
-            if (_cache.Remove(old, out var gone)) gone.Bitmap.Dispose();
+            if (_cache.Remove(old, out var gone)) gone.Dispose();
         }
         return image;
     }
@@ -631,7 +685,7 @@ public sealed class MainWindow : Window
     {
         if (_kind != MediaKind.Image || _index < 0 || _list.Count < 2) return;
         var wanted = new[] { 1, -1 }
-            .Select(step => _list[(_index + step + _list.Count) % _list.Count])
+            .Select(Neighbor).Where(i => i >= 0).Select(i => _list[i])
             .Where(e => e.Kind == MediaKind.Image && !_cache.ContainsKey(e.Path))
             .Select(e => e.Path).Distinct().ToList();
         if (wanted.Count == 0) return;
@@ -645,7 +699,7 @@ public sealed class MainWindow : Window
                 try
                 {
                     var image = ImageLoader.Load(path, token);
-                    Dispatcher.UIThread.Post(() => { if (token.IsCancellationRequested && !_cache.ContainsKey(path)) image.Bitmap.Dispose(); else Remember(path, image); }, DispatcherPriority.Background);
+                    Dispatcher.UIThread.Post(() => { if (token.IsCancellationRequested && !_cache.ContainsKey(path)) image.Dispose(); else Remember(path, image); }, DispatcherPriority.Background);
                 }
                 catch { }
             }
@@ -736,8 +790,8 @@ public sealed class MainWindow : Window
                 _clickTimer.Stop();
                 ToggleFullscreen();
                 break;
-            case "zoom-in": SetVideoZoom(_videoZoom + 0.1); break;
-            case "zoom-out": SetVideoZoom(_videoZoom - 0.1); break;
+            case "zoom-in": StepZoom(1, null); break;
+            case "zoom-out": StepZoom(-1, null); break;
         }
     }
 
@@ -745,6 +799,8 @@ public sealed class MainWindow : Window
     {
         var mpv = _mpv;
         if (mpv == null || _kind == MediaKind.Image) return;
+        // mpv may (re)create its inner window; keep it disabled so clicks reach Peek.
+        if (++_mouseTicks % 10 == 1) _videoHost.CaptureMouseFromPlayer();
         bool paused = mpv.Paused || mpv.Ended;
         if (paused != _lastPaused)
         {
@@ -806,7 +862,7 @@ public sealed class MainWindow : Window
     void SetSpeed(double speed)
     {
         _speed = speed;
-        _speedButton.Content = speed == 1 ? "1×" : $"{speed:0.##}×";
+        _speedButton.Content = "x" + speed.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
         _speedButton.Foreground = speed == 1 ? Dim : Text;
         _mpv?.SetDouble("speed", speed);
     }
@@ -817,20 +873,100 @@ public sealed class MainWindow : Window
         foreach (var speed in new[] { 0.25, 0.5, 1, 1.25, 1.5, 2, 2.5 })
         {
             var value = speed;
-            var item = new MenuItem { Header = (speed == _speed ? "✓  " : "     ") + $"{speed:0.##}×" };
+            var item = new MenuItem { Header = (speed == _speed ? "✓  " : "     ") + "x" + speed.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) };
             item.Click += (_, _) => SetSpeed(value);
             menu.Items.Add(item);
         }
         menu.ShowAt(_speedButton);
     }
 
-    void SetVideoZoom(double zoom)
+    static readonly double[] ZoomPresets = { 25, 50, 75, 100, 125, 150, 200 };
+    double _videoPercent;          // 0 = fit
+    double _panX, _panY;
+
+    /// <summary>Video fit scale: displayed pixels per source pixel when fitting the window.</summary>
+    double VideoFitPercent()
     {
-        _videoZoom = Math.Clamp(zoom, -2, 3);
-        if (Math.Abs(_videoZoom) < 0.001) _videoZoom = 0;
-        _mpv?.SetDouble("video-zoom", _videoZoom);
-        _zoomButton.Content = $"{Math.Pow(2, _videoZoom) * 100:0}%";
-        _zoomButton.Foreground = _videoZoom == 0 ? Dim : Text;
+        var mpv = _mpv;
+        if (mpv == null || mpv.VideoWidth <= 0 || mpv.VideoHeight <= 0) return 100;
+        double scaling = RenderScaling;
+        double w = _stage.Bounds.Width * scaling, h = _stage.Bounds.Height * scaling;
+        return Math.Min(w / mpv.VideoWidth, h / mpv.VideoHeight) * 100;
+    }
+
+    double CurrentZoomPercent() => _kind == MediaKind.Image
+        ? (_imageView.IsFit ? _imageView.FitPercent : _imageView.ZoomPercent)
+        : (_videoPercent <= 0 ? VideoFitPercent() : _videoPercent);
+
+    /// <summary>Sets zoom in percent of source pixels (0 = fit window).</summary>
+    void SetZoomPercent(double percent, Point? at = null)
+    {
+        if (_kind == MediaKind.Image)
+        {
+            if (at is { } point) _imageView.SetPercentAt(percent, point); else _imageView.SetPercent(percent);
+            return;
+        }
+        SetVideoZoomPercent(percent);
+    }
+
+    void SetVideoZoomPercent(double percent)
+    {
+        _videoPercent = percent;
+        double fit = VideoFitPercent();
+        double zoom = percent <= 0 ? 0 : Math.Log2(percent / fit);
+        if (Math.Abs(zoom) < 0.01) { zoom = 0; }
+        if (zoom == 0) { _videoPercent = 0; _panX = _panY = 0; }
+        _videoZoom = zoom;
+        _mpv?.SetDouble("video-zoom", zoom);
+        _mpv?.SetDouble("video-pan-x", _panX);
+        _mpv?.SetDouble("video-pan-y", _panY);
+        _zoomButton.Content = _videoPercent <= 0 ? "Vừa khung" : $"{_videoPercent:0}%";
+        _zoomButton.Foreground = _videoPercent <= 0 ? Dim : Text;
+    }
+
+    void SetVideoZoom(double zoom) => SetVideoZoomPercent(zoom == 0 ? 0 : VideoFitPercent() * Math.Pow(2, zoom));
+
+    /// <summary>Ctrl+wheel / Ctrl+plus/minus: next preset (fit sits among them by size).</summary>
+    void StepZoom(int step, Point? at)
+    {
+        if (_kind == MediaKind.Audio || _current == null) return;
+        double fit = _kind == MediaKind.Image ? _imageView.FitPercent : VideoFitPercent();
+        var levels = ZoomPresets.Select(p => (percent: p, value: p)).ToList();
+        levels.Add((0, fit));
+        levels = levels.OrderBy(l => l.value).ThenBy(l => l.percent).ToList();
+        double now = CurrentZoomPercent();
+        var next = step > 0 ? levels.FirstOrDefault(l => l.value > now + 0.5) : levels.LastOrDefault(l => l.value < now - 0.5);
+        if (next == default && step < 0 && levels.Count > 0 && levels[0].value < now - 0.5) next = levels[0];
+        if (next == default) return;
+        SetZoomPercent(next.percent, at);
+    }
+
+    void OpenZoomMenu(Control anchor)
+    {
+        var menu = new MenuFlyout { Placement = PlacementMode.TopEdgeAlignedRight };
+        bool fit = _kind == MediaKind.Image ? _imageView.IsFit : _videoPercent <= 0;
+        double now = CurrentZoomPercent();
+        void Add(string label, double percent, bool selected)
+        {
+            var item = new MenuItem { Header = (selected ? "✓  " : "     ") + label };
+            item.Click += (_, _) => SetZoomPercent(percent);
+            menu.Items.Add(item);
+        }
+        Add("Vừa khung", 0, fit);
+        foreach (var preset in ZoomPresets) Add($"{preset:0}%", preset, !fit && Math.Abs(now - preset) < 0.5);
+        menu.ShowAt(anchor);
+    }
+
+    /// <summary>Middle-drag on the video: move the zoomed picture (mpv pan is a fraction of the shown size).</summary>
+    void PanVideo(int dx, int dy)
+    {
+        var mpv = _mpv;
+        if (mpv == null || _videoZoom == 0 || mpv.VideoWidth <= 0) return;
+        double shown = CurrentZoomPercent() / 100;
+        _panX = Math.Clamp(_panX + dx / (mpv.VideoWidth * shown), -2, 2);
+        _panY = Math.Clamp(_panY + dy / (mpv.VideoHeight * shown), -2, 2);
+        mpv.SetDouble("video-pan-x", _panX);
+        mpv.SetDouble("video-pan-y", _panY);
     }
 
     void Screenshot()
@@ -862,7 +998,7 @@ public sealed class MainWindow : Window
 
     void RefreshEdges()
     {
-        if (_list.Count < 2 || _index < 0 || !IsActive || !_stage.IsVisible)
+        if (Neighbor(1) < 0 || !IsActive || !_stage.IsVisible || Editing)
         {
             ShowEdges(false, false);
             return;
@@ -894,6 +1030,12 @@ public sealed class MainWindow : Window
     void OnKey(object? sender, KeyEventArgs e)
     {
         bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        if (Editing)
+        {
+            if (e.Key == Key.Escape) { _ = LeaveToolAsync(); e.Handled = true; }
+            else if (e.Key is Key.Left or Key.Right or Key.Delete or Key.F2 or Key.PageUp or Key.PageDown) e.Handled = true;
+            if (e.Handled || e.Source is TextBox) return;
+        }
         bool media = _kind is MediaKind.Video or MediaKind.Audio && _mpv != null;
         switch (e.Key)
         {
@@ -912,15 +1054,9 @@ public sealed class MainWindow : Window
             case Key.Escape when WindowState == WindowState.FullScreen: ToggleFullscreen(); break;
             case Key.F2: _ = RenameAsync(); break;
             case Key.Delete: Delete(); break;
-            case Key.D0 when ctrl:
-                if (_kind == MediaKind.Image) _imageView.ResetFit(); else SetVideoZoom(0);
-                break;
-            case Key.OemPlus or Key.Add when ctrl:
-                if (_kind == MediaKind.Image) _imageView.ZoomBy(1.15); else SetVideoZoom(_videoZoom + 0.1);
-                break;
-            case Key.OemMinus or Key.Subtract when ctrl:
-                if (_kind == MediaKind.Image) _imageView.ZoomBy(1 / 1.15); else SetVideoZoom(_videoZoom - 0.1);
-                break;
+            case Key.D0 when ctrl: SetZoomPercent(0); break;
+            case Key.OemPlus or Key.Add when ctrl: StepZoom(1, null); break;
+            case Key.OemMinus or Key.Subtract when ctrl: StepZoom(-1, null); break;
             default: return;
         }
         e.Handled = true;
@@ -1011,22 +1147,47 @@ public sealed class MainWindow : Window
         if (i >= 0) _list[i] = _list[i] with { Path = target };
         if (_current != path) return;
         Show(target);
-        if (_kind != MediaKind.Image && at > 0) DispatcherTimer.RunOnce(() => _mpv?.Command("seek", at.ToString(System.Globalization.CultureInfo.InvariantCulture), "absolute"), TimeSpan.FromMilliseconds(400));
+        if (_kind != MediaKind.Image && at > 0) SeekWhenCurrent(target, at);
     }
+
+    /// <summary>Restores a playback position shortly after reopening, only if that file is still shown.</summary>
+    void SeekWhenCurrent(string path, double at) =>
+        DispatcherTimer.RunOnce(() =>
+        {
+            if (string.Equals(_current, path, StringComparison.OrdinalIgnoreCase) && _kind != MediaKind.Image)
+                _mpv?.Command("seek", at.ToString(System.Globalization.CultureInfo.InvariantCulture), "absolute");
+        }, TimeSpan.FromMilliseconds(400));
 
     async void Delete()
     {
         var path = _current;
         if (path == null) return;
-        ReleaseMedia();
-        await Task.Delay(_kind == MediaKind.Image ? 0 : 150);
+        bool recycle = Win32.HasRecycleBin(path);
+        if (!recycle && !await RenameDialog.ConfirmAsync(this, "Xoá file",
+                $"Ổ này không có thùng rác, nên \"{Path.GetFileName(path)}\" sẽ bị xoá vĩnh viễn, không khôi phục được.",
+                "Xoá vĩnh viễn"))
+            return;
+        if (_current != path) return;
+        bool media = _kind != MediaKind.Image;
+        double at = ReleaseMedia();
+        await Task.Delay(media ? 150 : 0);
         bool ok = await Task.Run(() => Win32.Recycle(path));
-        if (!ok) { Toast("Không xoá được file."); return; }
+        if (!ok)
+        {
+            Toast("Không xoá được file.");
+            // Put the file back on screen where it was.
+            if (_current == path && media)
+            {
+                Show(path);
+                if (at > 0) SeekWhenCurrent(path, at);
+            }
+            return;
+        }
         _cache.Remove(path, out var image);
         _cacheOrder.Remove(path);
         int i = _list.FindIndex(e => string.Equals(e.Path, path, StringComparison.OrdinalIgnoreCase));
         if (i >= 0) _list.RemoveAt(i);
-        Toast("Đã chuyển vào thùng rác: " + Path.GetFileName(path));
+        Toast((recycle ? "Đã chuyển vào thùng rác: " : "Đã xoá vĩnh viễn: ") + Path.GetFileName(path));
         if (_current == path)
         {
             if (_list.Count == 0) { _current = null; _imageView.Show(null); _shown = null; _mediaTimer.Stop(); ShowEmpty(); }
@@ -1036,7 +1197,13 @@ public sealed class MainWindow : Window
                 Show(_list[_index].Path);
             }
         }
-        if (image != null && !ReferenceEquals(image, _shown)) image.Bitmap.Dispose();
+        else
+        {
+            // The user moved on meanwhile; keep the position pointing at what is shown.
+            _index = _current == null ? -1 : _list.FindIndex(e => string.Equals(e.Path, _current, StringComparison.OrdinalIgnoreCase));
+            UpdatePosition();
+        }
+        if (image != null && !ReferenceEquals(image, _shown)) image.Dispose();
     }
 
     void OnDrop(object? sender, DragEventArgs e)
@@ -1135,6 +1302,10 @@ public sealed class MainWindow : Window
                 break;
             case "edges": _edgeTimer.Stop(); ShowEdges(true, true); break;
             case "menu": OpenMenu(); break;
+            case "tool-crop": StartTool(Tool.Crop); break;
+            case "tool-erase": StartTool(Tool.Erase); break;
+            case "zoom-200": SetZoomPercent(200); break;
+            case "ai-test": _ = AiSelfTestAsync(); break;
             case "speed": OpenSpeedMenu(); break;
             case "prev": Navigate(-1); break;
             case "state":

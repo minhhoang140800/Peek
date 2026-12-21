@@ -18,6 +18,9 @@ static class Program
         TaskScheduler.UnobservedTaskException += (_, e) => { Log.Write("task: " + e.Exception); e.SetObserved(); };
         if (args.Length > 1 && args[0] == "--cmd") return Forward("cmd:" + args[1]) ? 0 : 1;
 
+        // The Explorer window the file was opened from: Peek follows its order.
+        var launcher = ExplorerWindow();
+
         var path = args.Where(a => a != "--" && !a.StartsWith("--")).LastOrDefault();
         if (path != null)
         {
@@ -30,12 +33,21 @@ static class Program
         {
             // The first instance may still be starting its pipe; retry briefly.
             for (int attempt = 0; attempt < 4; attempt++)
-                if (Forward(path ?? "")) return 0;
+                if (Forward((path ?? "") + "	" + launcher.ToInt64())) return 0;
         }
 
         App.InitialPath = path;
+        App.InitialLauncher = launcher;
         App.PipeName = first ? PipeName : null;
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
+
+    static IntPtr ExplorerWindow()
+    {
+        var window = Win32.GetForegroundWindow();
+        var name = new System.Text.StringBuilder(64);
+        Win32.GetClassNameW(window, name, name.Capacity);
+        return name.ToString() is "CabinetWClass" or "ExploreWClass" ? window : IntPtr.Zero;
     }
 
     static bool Forward(string path)

@@ -29,6 +29,7 @@ if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 & dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -o $stage
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed.' }
 Get-ChildItem $stage -Filter '*.pdb' | Remove-Item -Force
+foreach ($extra in @('DirectML.Debug.dll', 'onnxruntime.lib')) { Remove-Item (Join-Path $stage $extra) -Force -ErrorAction SilentlyContinue }
 
 # Licenses: Peek (GPL-3.0 because it ships mpv's GPL build), mpv, Avalonia.
 $licenses = Join-Path $stage 'licenses'

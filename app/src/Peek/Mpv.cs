@@ -23,7 +23,7 @@ public sealed class Mpv : IDisposable
     [DllImport(Lib)] static extern IntPtr mpv_wait_event(IntPtr ctx, double timeout);
     [DllImport(Lib)] static extern void mpv_wakeup(IntPtr ctx);
 
-    const int FormatString = 1, FormatFlag = 3, FormatDouble = 5;
+    const int FormatString = 1, FormatFlag = 3, FormatInt64 = 4, FormatDouble = 5;
     const int EventShutdown = 1, EventCommandReply = 5, EventStartFile = 6, EventEndFile = 7, EventFileLoaded = 8,
         EventClientMessage = 16, EventPropertyChange = 22;
 
@@ -51,6 +51,10 @@ public sealed class Mpv : IDisposable
     public double Time { get => Volatile.Read(ref _time); private set => Volatile.Write(ref _time, value); }
     public double Duration { get => Volatile.Read(ref _duration); private set => Volatile.Write(ref _duration, value); }
     public volatile string? VideoSize;
+    long _videoWidth, _videoHeight;
+    /// <summary>Displayed video size in pixels (after aspect correction), 0 until known.</summary>
+    public long VideoWidth => Interlocked.Read(ref _videoWidth);
+    public long VideoHeight => Interlocked.Read(ref _videoHeight);
 
     /// <summary>Raised on the event thread for mpv key bindings (script-message peek ...).</summary>
     public event Action<string>? Message;
@@ -103,6 +107,8 @@ public sealed class Mpv : IDisposable
         Observe(2, "duration", FormatDouble);
         Observe(3, "pause", FormatFlag);
         Observe(4, "eof-reached", FormatFlag);
+        Observe(5, "dwidth", FormatInt64);
+        Observe(6, "dheight", FormatInt64);
         // Mouse actions on the video surface come back as script messages.
         Command("keybind", "MBTN_LEFT", "script-message peek click");
         Command("keybind", "MBTN_LEFT_DBL", "script-message peek dblclick");
@@ -236,6 +242,8 @@ public sealed class Mpv : IDisposable
             case 2: Duration = has ? Marshal.PtrToStructure<double>(property.Data) : 0; break;
             case 3: Paused = has && Marshal.ReadInt32(property.Data) != 0; break;
             case 4: Ended = has && Marshal.ReadInt32(property.Data) != 0; break;
+            case 5: Interlocked.Exchange(ref _videoWidth, has ? Marshal.ReadInt64(property.Data) : 0); break;
+            case 6: Interlocked.Exchange(ref _videoHeight, has ? Marshal.ReadInt64(property.Data) : 0); break;
         }
     }
 

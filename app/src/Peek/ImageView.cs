@@ -17,16 +17,39 @@ public sealed class ImageView : Control
     Vector _panAtDrag;
 
     public event Action? ZoomChanged;
+    /// <summary>Ctrl+wheel step (+1 in, -1 out) at a point; the window picks the next preset.</summary>
+    public event Action<int, Point>? WheelZoom;
 
     public ImageView()
     {
         ClipToBounds = true;
         Focusable = false;
+        _animation.Tick += (_, _) =>
+        {
+            if (_image?.Frames is not { Count: > 1 } frames || !IsEffectivelyVisible) { _animation.Stop(); return; }
+            _frame = (_frame + 1) % frames.Count;
+            _animation.Interval = TimeSpan.FromMilliseconds(frames[_frame].DurationMs);
+            InvalidateVisual();
+        };
     }
+
+    /// <summary>The bitmap being drawn now (the current animation frame).</summary>
+    public Bitmap? CurrentBitmap => _image?.Frames is { Count: > 1 } frames ? frames[Math.Min(_frame, frames.Count - 1)].Bitmap : _image?.Bitmap;
+
+    // Animated GIF/WebP: frames are already decoded; a timer only swaps them.
+    readonly Avalonia.Threading.DispatcherTimer _animation = new(Avalonia.Threading.DispatcherPriority.Render);
+    int _frame;
 
     public void Show(LoadedImage? image)
     {
+        _animation.Stop();
+        _frame = 0;
         _image = image;
+        if (image?.Frames is { Count: > 1 } frames && IsVisible)
+        {
+            _animation.Interval = TimeSpan.FromMilliseconds(frames[0].DurationMs);
+            _animation.Start();
+        }
         _zoom = 0;
         _pan = default;
         InvalidateVisual();
@@ -37,6 +60,17 @@ public sealed class ImageView : Control
     public double ZoomPercent => _image == null ? 100 : Scale() * 100 * DeviceScale();
 
     public bool IsFit => _zoom == 0;
+
+    /// <summary>Scale that fits the window, in percent of source pixels.</summary>
+    public double FitPercent => FitScale() * 100 * DeviceScale();
+
+    /// <summary>Zoom to an exact percent of source pixels (0 = fit), around the view centre.</summary>
+    public void SetPercent(double percent)
+    {
+        if (_image == null) return;
+        if (percent <= 0) { ResetFit(); return; }
+        ZoomBy(percent / 100 / DeviceScale() / Scale());
+    }
 
     Size Oriented()
     {
@@ -75,6 +109,38 @@ public sealed class ImageView : Control
         ZoomChanged?.Invoke();
     }
 
+    public void SetPercentAt(double percent, Point at)
+    {
+        if (_image == null) return;
+        if (percent <= 0) { ResetFit(); return; }
+        ZoomBy(percent / 100 / DeviceScale() / Scale(), at);
+    }
+
+    /// <summary>Where the (upright) picture is drawn, in view coordinates.</summary>
+    public Rect DisplayRect
+    {
+        get
+        {
+            if (_image == null) return default;
+            double scale = Scale();
+            var oriented = Oriented();
+            var size = new Size(oriented.Width * scale, oriented.Height * scale);
+            var centre = new Point(Bounds.Width / 2, Bounds.Height / 2) + (_zoom == 0 ? default : _pan);
+            return new Rect(centre.X - size.Width / 2, centre.Y - size.Height / 2, size.Width, size.Height);
+        }
+    }
+
+    /// <summary>Moves a zoomed picture (used by the edit overlay for middle-drag).</summary>
+    public void PanBy(Vector delta)
+    {
+        if (_zoom == 0) return;
+        _pan += delta;
+        InvalidateVisual();
+    }
+
+    /// <summary>Draws a checkerboard behind transparent pictures (background removal results).</summary>
+    public bool Checkerboard { get; set; }
+
     public void ResetFit()
     {
         _zoom = 0;
@@ -94,7 +160,7 @@ public sealed class ImageView : Control
     {
         base.OnPointerWheelChanged(e);
         if (!e.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
-        ZoomBy(e.Delta.Y > 0 ? 1.15 : 1 / 1.15, e.GetPosition(this));
+        WheelZoom?.Invoke(e.Delta.Y > 0 ? 1 : -1, e.GetPosition(this));
         e.Handled = true;
     }
 
@@ -107,7 +173,8 @@ public sealed class ImageView : Control
             e.Handled = true;
             return;
         }
-        if (_zoom != 0 && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        var props = e.GetCurrentPoint(this).Properties;
+        if (_zoom != 0 && (props.IsLeftButtonPressed || props.IsMiddleButtonPressed))
         {
             _dragFrom = e.GetPosition(this);
             _panAtDrag = _pan;
@@ -142,7 +209,8 @@ public sealed class ImageView : Control
     public override void Render(DrawingContext context)
     {
         if (_image == null) return;
-        var bitmap = _image.Bitmap;
+        var bitmap = CurrentBitmap!;
+        if (Checkerboard) DrawChecker(context, DisplayRect.Intersect(new Rect(Bounds.Size)));
         double scale = Scale();
         var oriented = Oriented();
         var size = new Size(oriented.Width * scale, oriented.Height * scale);
@@ -167,6 +235,19 @@ public sealed class ImageView : Control
                 context.DrawImage(bitmap, new Rect(raw), rawDest);
             }
         }
+    }
+
+    static readonly IBrush CheckLight = new SolidColorBrush(Color.Parse("#3a3a3a"));
+    static readonly IBrush CheckDark = new SolidColorBrush(Color.Parse("#2a2a2a"));
+
+    static void DrawChecker(DrawingContext context, Rect area)
+    {
+        context.FillRectangle(CheckDark, area);
+        const double cell = 12;
+        using (context.PushClip(area))
+            for (double y = area.Top; y < area.Bottom; y += cell)
+                for (double x = area.Left + ((int)((y - area.Top) / cell) % 2) * cell; x < area.Right; x += cell * 2)
+                    context.FillRectangle(CheckLight, new Rect(x, y, cell, cell));
     }
 
     static Matrix Orientation(int value) => value switch

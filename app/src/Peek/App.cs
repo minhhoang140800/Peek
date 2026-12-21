@@ -12,6 +12,7 @@ public sealed class App : Application
 {
     public static string? InitialPath;
     public static string? PipeName;
+    public static IntPtr InitialLauncher;
 
     public override void Initialize()
     {
@@ -27,7 +28,7 @@ public sealed class App : Application
             var window = new MainWindow();
             desktop.MainWindow = window;
             window.Show();
-            if (InitialPath != null) window.Open(InitialPath);
+            if (InitialPath != null) window.Open(InitialPath, InitialLauncher);
             if (PipeName != null) Listen(PipeName, window);
         }
         base.OnFrameworkInitializationCompleted();
@@ -53,7 +54,9 @@ public sealed class App : Application
                     Dispatcher.UIThread.Post(() =>
                     {
                         if (path != null && path.StartsWith("cmd:")) { window.RunCommand(path[4..]); return; }
-                        if (!string.IsNullOrWhiteSpace(path)) window.Open(path);
+                        var parts = (path ?? "").Split('	');
+                        var launcher = parts.Length > 1 && long.TryParse(parts[1], out var h) ? new IntPtr(h) : IntPtr.Zero;
+                        if (!string.IsNullOrWhiteSpace(parts[0])) window.Open(parts[0], launcher);
                         window.BringToFront();
                     });
                 }

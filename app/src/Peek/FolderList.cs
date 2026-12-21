@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using System.Text;
 namespace Peek;
 
 public enum MediaKind { None, Image, Video, Audio }
@@ -10,7 +12,7 @@ public static class Media
 {
     public static readonly string[] ImageTypes =
     {
-        "apng", "avif", "bmp", "gif", "jpeg", "jpg", "png", "tif", "tiff", "webp", "jfif", "jpe", "psd", "psb",
+        "apng", "avif", "bmp", "gif", "jpeg", "jpg", "png", "tif", "tiff", "webp", "jfif", "jpe", "psd", "psb", "svg", "svgz",
         "heic", "heif", "hif", "jxr", "wdp", "hdp", "ico", "cur", "dds", "dng", "cr2", "cr3", "nef", "nrw", "arw",
         "srf", "sr2", "orf", "rw2", "raf", "srw", "pef", "kdc", "mrw", "3fr", "erf",
     };
@@ -37,7 +39,7 @@ public static class Media
 /// <summary>Lists the media files of one folder in the chosen order, off the UI thread.</summary>
 public static class FolderList
 {
-    public static List<MediaEntry> Load(string folder, ListOrder order)
+    public static List<MediaEntry> Load(string folder, ListOrder order, IntPtr explorer = default)
     {
         var items = new List<MediaEntry>();
         var options = new EnumerationOptions
@@ -53,13 +55,17 @@ public static class FolderList
             if (kind != MediaKind.None)
                 items.Add(new MediaEntry(info.FullName, info.LastWriteTimeUtc, info.CreationTimeUtc, info.Length, kind));
         }
-        var sort = order switch
+        if (order == ListOrder.Explorer && ExplorerOrder.Names(folder, explorer) is { Count: > 0 } names)
         {
-            ListOrder.Name => "prop:System.ItemNameDisplay;",
-            ListOrder.Explorer => ExplorerSort.ForFolder(folder) ?? "prop:-System.DateModified;",
-            _ => "prop:-System.DateModified;",
-        };
-        Sort(items, sort);
+            // Exactly the order the Explorer window shows (sorting, grouping, search results).
+            var rank = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < names.Count; i++) rank.TryAdd(names[i], i);
+            Sort(items, "prop:System.ItemNameDisplay;");
+            return items
+                .Select((item, i) => (item, key: rank.TryGetValue(Path.GetFileName(item.Path), out var r) ? r : names.Count + i))
+                .OrderBy(x => x.key).Select(x => x.item).ToList();
+        }
+        Sort(items, order == ListOrder.Name ? "prop:System.ItemNameDisplay;" : "prop:-System.DateModified;");
         return items;
     }
 
@@ -88,46 +94,151 @@ public static class FolderList
     }
 }
 
-/// <summary>Reads the sort order of an open Explorer window showing a folder.</summary>
-static class ExplorerSort
+/// <summary>
+/// Reads the item order of an open Explorer window: the window that launched Peek
+/// when it shows this folder, otherwise any Explorer window on the folder.
+/// Uses IShellBrowser → IShellView → IFolderView in view order (like ImageGlass).
+/// </summary>
+static class ExplorerOrder
 {
-    public static string? ForFolder(string folder)
+    [ComImport, Guid("6d5140c1-7436-11ce-8034-00aa006009fa"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IServiceProvider
     {
-        string? result = null;
-        // Shell automation needs an STA thread; bound the wait so a busy Explorer never stalls Peek.
-        var thread = new Thread(() =>
+        [PreserveSig] int QueryService(ref Guid service, ref Guid riid, out IntPtr result);
+    }
+
+    [ComImport, Guid("000214E2-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellBrowser
+    {
+        void GetWindow(); void ContextSensitiveHelp(); void InsertMenusSB(); void SetMenuSB(); void RemoveMenusSB();
+        void SetStatusTextSB(); void EnableModelessSB(); void TranslateAcceleratorSB(); void BrowseObject();
+        void GetViewStateStream(); void GetControlWindow(); void SendControlMsg();
+        [PreserveSig] int QueryActiveShellView(out IntPtr view);
+    }
+
+    [ComImport, Guid("cde725b0-ccc9-4519-917e-325d72fab4ce"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IFolderView
+    {
+        void GetCurrentViewMode(); void SetCurrentViewMode();
+        [PreserveSig] int GetFolder(ref Guid riid, out IntPtr folder);
+        [PreserveSig] int Item(int index, out IntPtr pidl);
+        [PreserveSig] int ItemCount(uint flags, out int count);
+    }
+
+    [ComImport, Guid("000214E6-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellFolder
+    {
+        void ParseDisplayName(); void EnumObjects(); void BindToObject(); void BindToStorage(); void CompareIDs();
+        void CreateViewObject(); void GetAttributesOf(); void GetUIObjectOf();
+        [PreserveSig] int GetDisplayNameOf(IntPtr pidl, uint flags, IntPtr strret);
+    }
+
+    [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]
+    static extern int StrRetToBufW(IntPtr strret, IntPtr pidl, StringBuilder buffer, int size);
+
+    [DllImport("ole32.dll")] static extern void CoTaskMemFree(IntPtr p);
+
+    static readonly Guid TopLevelBrowser = new("4C96BE40-915C-11CF-99D3-00AA004AE837");
+    static readonly Guid IidShellBrowser = new("000214E2-0000-0000-C000-000000000046");
+    static readonly Guid IidFolderView = new("cde725b0-ccc9-4519-917e-325d72fab4ce");
+    static readonly Guid IidShellFolder = new("000214E6-0000-0000-C000-000000000046");
+
+    // One STA worker for all Explorer queries, so a stuck Explorer cannot pile up threads.
+    static readonly object Gate = new();
+    static Thread? _busy;
+
+    public static List<string>? Names(string folder, IntPtr launcher)
+    {
+        lock (Gate)
+        {
+            if (_busy is { IsAlive: true }) return null;
+            List<string>? result = null;
+            var thread = new Thread(() => { try { result = Read(folder, launcher); } catch { } });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.IsBackground = true;
+            thread.Start();
+            _busy = thread;
+            if (!thread.Join(3000)) return null;
+            return result;
+        }
+    }
+
+    static List<string>? Read(string folder, IntPtr launcher)
+    {
+        var type = Type.GetTypeFromProgID("Shell.Application");
+        if (type == null) return null;
+        dynamic shell = Activator.CreateInstance(type)!;
+        dynamic windows = shell.Windows();
+        var wanted = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        object? best = null;
+        int count = windows.Count;
+        for (int i = 0; i < count; i++)
         {
             try
             {
-                var type = Type.GetTypeFromProgID("Shell.Application");
-                if (type == null) return;
-                dynamic shell = Activator.CreateInstance(type)!;
-                dynamic windows = shell.Windows();
-                int count = windows.Count;
-                var wanted = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
-                for (int i = 0; i < count; i++)
-                {
-                    try
-                    {
-                        dynamic window = windows.Item(i);
-                        if (window == null) continue;
-                        dynamic document = window.Document;
-                        string path = document.Folder.Self.Path;
-                        if (string.Equals(Path.TrimEndingDirectorySeparator(path), wanted, StringComparison.OrdinalIgnoreCase))
-                        {
-                            result = document.SortColumns;
-                            return;
-                        }
-                    }
-                    catch { /* Internet Explorer windows, closing windows */ }
-                }
+                dynamic window = windows.Item(i);
+                if (window == null) continue;
+                string path = window.Document.Folder.Self.Path;
+                if (!string.Equals(Path.TrimEndingDirectorySeparator(path), wanted, StringComparison.OrdinalIgnoreCase)) continue;
+                long hwnd = window.HWND;
+                if (launcher != IntPtr.Zero && hwnd == launcher.ToInt64()) { best = window; break; }
+                best ??= window;
             }
-            catch { }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.IsBackground = true;
-        thread.Start();
-        thread.Join(1500);
-        return result;
+            catch { /* closing windows, Internet Explorer */ }
+        }
+        return best == null ? null : ViewOrder(best);
+    }
+
+    [ComImport, Guid("b63ea76d-1f85-456f-a19c-48159efa858b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellItemArray
+    {
+        void BindToHandler(); void GetPropertyStore(); void GetPropertyDescriptionList(); void GetAttributes();
+        [PreserveSig] int GetCount(out uint count);
+        [PreserveSig] int GetItemAt(uint index, out IShellItem item);
+    }
+
+    [ComImport, Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellItem
+    {
+        void BindToHandler(); void GetParent();
+        [PreserveSig] int GetDisplayName(uint sigdn, out IntPtr name);
+    }
+
+    [ComImport, Guid("cde725b0-ccc9-4519-917e-325d72fab4ce"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IFolderViewItems
+    {
+        void GetCurrentViewMode(); void SetCurrentViewMode(); void GetFolder(); void Item(); void ItemCount();
+        [PreserveSig] int Items(uint flags, ref Guid riid, out IntPtr items);
+    }
+
+    static List<string>? ViewOrder(object window)
+    {
+        var provider = (IServiceProvider)window;
+        var sid = TopLevelBrowser; var iid = IidShellBrowser;
+        if (provider.QueryService(ref sid, ref iid, out var browserPtr) < 0 || browserPtr == IntPtr.Zero) return null;
+        var browser = (IShellBrowser)Marshal.GetObjectForIUnknown(browserPtr);
+        Marshal.Release(browserPtr);
+        if (browser.QueryActiveShellView(out var viewPtr) < 0 || viewPtr == IntPtr.Zero) return null;
+        var view = (IFolderViewItems)Marshal.GetObjectForIUnknown(viewPtr);
+        Marshal.Release(viewPtr);
+        const uint AllView = 0x2, ViewOrder = 0x80000000;
+        var arrayId = new Guid("b63ea76d-1f85-456f-a19c-48159efa858b");
+        if (view.Items(AllView | ViewOrder, ref arrayId, out var arrayPtr) < 0 || arrayPtr == IntPtr.Zero) return null;
+        var array = (IShellItemArray)Marshal.GetObjectForIUnknown(arrayPtr);
+        Marshal.Release(arrayPtr);
+        if (array.GetCount(out var count) < 0) return null;
+        var names = new List<string>((int)count);
+        const uint ParentRelativeParsing = 0x80018001;
+        for (uint i = 0; i < count; i++)
+        {
+            if (array.GetItemAt(i, out var item) < 0 || item == null) continue;
+            if (item.GetDisplayName(ParentRelativeParsing, out var name) >= 0 && name != IntPtr.Zero)
+            {
+                names.Add(Marshal.PtrToStringUni(name) ?? "");
+                CoTaskMemFree(name);
+            }
+            Marshal.ReleaseComObject(item);
+        }
+        return names;
     }
 }

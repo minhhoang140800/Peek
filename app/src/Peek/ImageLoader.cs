@@ -5,7 +5,19 @@ using Avalonia.Platform;
 
 namespace Peek;
 
-public sealed record LoadedImage(Bitmap Bitmap, int Orientation, int SourceWidth, int SourceHeight, string Note);
+public sealed record ImageFrame(Bitmap Bitmap, int DurationMs);
+
+public sealed record LoadedImage(Bitmap Bitmap, int Orientation, int SourceWidth, int SourceHeight, string Note)
+{
+    /// <summary>All frames of an animated GIF/WebP (first frame == Bitmap), or null.</summary>
+    public IReadOnlyList<ImageFrame>? Frames { get; init; }
+
+    public void Dispose()
+    {
+        if (Frames != null) foreach (var frame in Frames) frame.Bitmap.Dispose();
+        else Bitmap.Dispose();
+    }
+}
 
 /// <summary>
 /// Decodes one image off the UI thread. The file is read once into memory (one
@@ -16,6 +28,9 @@ public static class ImageLoader
 {
     static readonly HashSet<string> SkiaTypes = new(StringComparer.OrdinalIgnoreCase)
         { ".png", ".apng", ".jpg", ".jpeg", ".jfif", ".jpe", ".bmp", ".gif", ".webp", ".ico" };
+
+    // Animated pictures keep every frame in memory; above this budget only the first frames are kept.
+    const long AnimationPixelBudget = 40_000_000;
 
     // Big pictures are decoded at most this wide; Peek is a viewer, not an editor.
     const int MaxPixels = 64_000_000;
@@ -39,12 +54,16 @@ public static class ImageLoader
         var extension = Path.GetExtension(path);
         if (extension.Equals(".psd", StringComparison.OrdinalIgnoreCase) || extension.Equals(".psb", StringComparison.OrdinalIgnoreCase))
             return LoadPsd(path, cancel);
+        if (extension.Equals(".svg", StringComparison.OrdinalIgnoreCase) || extension.Equals(".svgz", StringComparison.OrdinalIgnoreCase))
+            return LoadSvg(path, cancel);
         if (SkiaTypes.Contains(extension))
         {
             var bytes = File.ReadAllBytes(path);
             cancel.ThrowIfCancellationRequested();
             try
             {
+                if (extension.ToLowerInvariant() is ".gif" or ".webp" && LoadAnimation(bytes, extension, cancel) is { } animated)
+                    return animated;
                 using var stream = new MemoryStream(bytes, false);
                 // Read the size from the header first, so huge pictures are decoded smaller.
                 var size = HeaderSize(bytes);
@@ -63,6 +82,82 @@ public static class ImageLoader
             }
         }
         return Wic.Load(path, cancel);
+    }
+
+    /// <summary>Decodes every frame of an animated GIF/WebP, or returns null for still pictures.</summary>
+    static LoadedImage? LoadAnimation(byte[] bytes, string extension, CancellationToken cancel)
+    {
+        using var codec = SkiaSharp.SKCodec.Create(new SkiaSharp.SKMemoryStream(bytes));
+        if (codec == null || codec.FrameCount < 2) return null;
+        var info = new SkiaSharp.SKImageInfo(codec.Info.Width, codec.Info.Height, SkiaSharp.SKColorType.Bgra8888, SkiaSharp.SKAlphaType.Premul);
+        long perFrame = (long)info.Width * info.Height;
+        if (perFrame <= 0 || perFrame > MaxPixels) return null;
+        int count = (int)Math.Max(1, Math.Min(codec.FrameCount, AnimationPixelBudget / perFrame));
+        var frameInfo = codec.FrameInfo;
+        var composed = new SkiaSharp.SKBitmap[count];
+        var frames = new List<ImageFrame>(count);
+        try
+        {
+            for (int i = 0; i < count; i++)
+            {
+                cancel.ThrowIfCancellationRequested();
+                var bitmap = new SkiaSharp.SKBitmap(info);
+                int required = frameInfo[i].RequiredFrame;
+                if (required >= 0 && required < i) composed[required].CopyTo(bitmap);
+                else bitmap.Erase(SkiaSharp.SKColors.Transparent);
+                var status = codec.GetPixels(info, bitmap.GetPixels(), new SkiaSharp.SKCodecOptions(i, required));
+                if (status != SkiaSharp.SKCodecResult.Success && status != SkiaSharp.SKCodecResult.IncompleteInput)
+                {
+                    bitmap.Dispose();
+                    break;   // keep the frames decoded so far
+                }
+                composed[i] = bitmap;
+                int duration = frameInfo[i].Duration;
+                frames.Add(new ImageFrame(FromSkia(bitmap), duration <= 10 ? 100 : duration));
+            }
+        }
+        finally
+        {
+            foreach (var bitmap in composed) bitmap?.Dispose();
+        }
+        if (frames.Count == 0) return null;
+        if (frames.Count == 1) return new LoadedImage(frames[0].Bitmap, 1, info.Width, info.Height, extension.TrimStart('.').ToUpperInvariant());
+        return new LoadedImage(frames[0].Bitmap, 1, info.Width, info.Height,
+            $"{extension.TrimStart('.').ToUpperInvariant()} động · {frames.Count} khung") { Frames = frames };
+    }
+
+    static Bitmap FromSkia(SkiaSharp.SKBitmap bitmap) =>
+        new(PixelFormat.Bgra8888, AlphaFormat.Premul, bitmap.GetPixels(), new PixelSize(bitmap.Width, bitmap.Height),
+            new Vector(96, 96), bitmap.RowBytes);
+
+    /// <summary>SVG rendered once at a size that stays sharp when zoomed a little.</summary>
+    static LoadedImage LoadSvg(string path, CancellationToken cancel)
+    {
+        using var svg = new Svg.Skia.SKSvg();
+        using (var stream = new MemoryStream(File.ReadAllBytes(path), false))
+        {
+            if (path.EndsWith(".svgz", StringComparison.OrdinalIgnoreCase))
+            {
+                using var unzip = new System.IO.Compression.GZipStream(stream, System.IO.Compression.CompressionMode.Decompress);
+                svg.Load(unzip);
+            }
+            else svg.Load(stream);
+        }
+        cancel.ThrowIfCancellationRequested();
+        var picture = svg.Picture ?? throw new InvalidDataException("File SVG trống hoặc không hợp lệ.");
+        var bounds = picture.CullRect;
+        if (bounds.Width <= 0 || bounds.Height <= 0) throw new InvalidDataException("File SVG không có kích thước.");
+        float scale = 2048f / Math.Max(bounds.Width, bounds.Height);
+        int width = Math.Max(1, (int)Math.Ceiling(bounds.Width * scale)), height = Math.Max(1, (int)Math.Ceiling(bounds.Height * scale));
+        using var bitmap = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo(width, height, SkiaSharp.SKColorType.Bgra8888, SkiaSharp.SKAlphaType.Premul));
+        using (var canvas = new SkiaSharp.SKCanvas(bitmap))
+        {
+            canvas.Clear(SkiaSharp.SKColors.Transparent);
+            canvas.Scale(scale);
+            canvas.Translate(-bounds.Left, -bounds.Top);
+            canvas.DrawPicture(picture);
+        }
+        return new LoadedImage(FromSkia(bitmap), 1, (int)Math.Round(bounds.Width), (int)Math.Round(bounds.Height), "SVG");
     }
 
     static PixelSize HeaderSize(byte[] bytes)

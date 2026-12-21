@@ -17,6 +17,7 @@ static class Win32
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT point);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern IntPtr SetFocus(IntPtr window);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassNameW(IntPtr window, System.Text.StringBuilder name, int size);
 
     [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]
     public static extern int StrCmpLogicalW(string a, string b);
@@ -49,7 +50,21 @@ static class Win32
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     static extern int SHFileOperationW(ref SHFILEOPSTRUCT op);
 
-    /// <summary>Moves a file to the Recycle Bin without a confirmation dialog.</summary>
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    static extern uint GetDriveTypeW(string root);
+
+    /// <summary>Network shares and removable drives have no Recycle Bin: Windows
+    /// deletes there permanently even when asked to recycle.</summary>
+    public static bool HasRecycleBin(string path)
+    {
+        var root = Path.GetPathRoot(path);
+        if (string.IsNullOrEmpty(root) || root.StartsWith(@"\\")) return false;
+        const uint DriveFixed = 3;
+        return GetDriveTypeW(root) == DriveFixed;
+    }
+
+    /// <summary>Moves a file to the Recycle Bin (or deletes it where there is none;
+    /// callers confirm that case first) without Windows' own dialog.</summary>
     public static bool Recycle(string path)
     {
         const uint FO_DELETE = 3;

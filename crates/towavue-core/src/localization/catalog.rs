@@ -1460,6 +1460,8 @@ Updates: Peek checks GitHub for new releases automatically. Check for updates lo
     CommandMetadataExportOptions => ("Metadata export options", "メタデータの書き出し設定", "Параметры экспорта метаданных"),
     CommandExportAudio => ("Export audio only", "音声のみを書き出し", "Экспортировать аудио"),
     CommandExportFrame => ("Export current frame (PNG)", "現在のフレームを書き出し（PNG）", "Экспортировать кадр"),
+    CommandSaveScreenshot => ("Save screenshot of current frame", "現在のフレームのスクリーンショットを保存", "Сохранить снимок кадра"),
+    CommandScreenshotFolder => ("Screenshot folder…", "スクリーンショットの保存先…", "Папка для снимков…"),
     CommandToggleTimeline => ("Toggle timeline", "タイムラインを切り替え", "Показать/скрыть таймлайн"),
     CommandExportQualityHigh => ("Export quality: High quality", "書き出し品質：高品質", "Качество экспорта: высокое"),
     CommandExportQualityBalanced => ("Export quality: Balanced", "書き出し品質：バランス", "Качество экспорта: сбалансированное"),

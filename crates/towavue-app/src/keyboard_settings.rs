@@ -249,7 +249,7 @@ fn when_label_in(command: &CommandDefinition, language: Language) -> String {
     ) {
         label.push_str(Text::WhenTimeSelection.in_language(language));
     }
-    if command.id == CommandId::ExportFrame {
+    if matches!(command.id, CommandId::ExportFrame | CommandId::SaveScreenshot) {
         label.push_str(Text::WhenFrameAvailable.in_language(language));
     }
     if command.id == CommandId::ToggleReadingMode {

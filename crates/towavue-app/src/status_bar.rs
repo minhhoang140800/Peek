@@ -410,51 +410,80 @@ impl<N: Fn(AppEvent) + Send + Sync + 'static> Application<N> {
                         {
                             actions.push(UiAction::Command(CommandId::ToggleTimeline));
                         }
-                        let volume = if self.playback_volume() == 0.0 {
-                            let (rect, _) = ui.allocate_exact_size(
-                                egui::vec2(
-                                    (chrome::ICON_SIZE + chrome::TAB_PADDING * 2.0)
-                                        .min(ui.available_width()),
-                                    chrome::ROW_HEIGHT,
-                                ),
-                                egui::Sense::hover(),
-                            );
-                            let response = item_at(ui, rect, "", true);
-                            let hot = response.enabled()
-                                && (response.hovered()
-                                    || response.has_focus()
-                                    || response.is_pointer_button_down_on());
-                            crate::fluent::paint(
-                                ui,
-                                rect,
-                                crate::fluent::Kind::SpeakerMute,
-                                if hot {
-                                    chrome::FOREGROUND
-                                } else {
-                                    chrome::MUTED
-                                },
-                            );
-                            response.widget_info(|| {
-                                egui::WidgetInfo::labeled(
-                                    egui::WidgetType::Button,
-                                    response.enabled(),
-                                    localization::Text::PlaybackVolumeHelp.in_language(language),
-                                )
-                            });
-                            response
-                        } else {
-                            item(
-                                ui,
-                                RichText::new(format!("{:.0}%", self.playback_volume() * 100.0))
-                                    .size(chrome::TEXT_LG),
-                                true,
+                        // Peek: Windows-style volume: speaker icon (mute) + slider.
+                        let level = self.playback_volume();
+                        let (icon_rect, _) = ui.allocate_exact_size(
+                            egui::vec2(
+                                (chrome::ICON_SIZE + chrome::TAB_PADDING * 2.0)
+                                    .min(ui.available_width()),
+                                chrome::ROW_HEIGHT,
+                            ),
+                            egui::Sense::hover(),
+                        );
+                        let icon = item_at(ui, icon_rect, "", true);
+                        let hot = icon.enabled()
+                            && (icon.hovered()
+                                || icon.has_focus()
+                                || icon.is_pointer_button_down_on());
+                        crate::fluent::paint(
+                            ui,
+                            icon_rect,
+                            if level == 0.0 {
+                                crate::fluent::Kind::SpeakerMute
+                            } else {
+                                crate::fluent::Kind::Speaker
+                            },
+                            if hot { chrome::FOREGROUND } else { chrome::MUTED },
+                        );
+                        icon.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::WidgetType::Button,
+                                icon.enabled(),
+                                localization::Text::PlaybackVolumeHelp.in_language(language),
                             )
-                        }
-                        .help_text(localization::Text::PlaybackVolumeHelp.in_language(language));
-                        if volume.clicked() {
+                        });
+                        let icon = icon.help_text(
+                            localization::Text::PlaybackVolumeHelp.in_language(language),
+                        );
+                        if icon.clicked() {
                             actions.push(UiAction::Command(CommandId::ToggleMute));
                         }
-                        volume_targets.push(volume);
+                        volume_targets.push(icon);
+                        let slider_width = 88.0_f32.min(ui.available_width());
+                        let (slider_rect, slider) = ui.allocate_exact_size(
+                            egui::vec2(slider_width, chrome::ROW_HEIGHT),
+                            egui::Sense::click_and_drag(),
+                        );
+                        let track = slider_rect.shrink2(egui::vec2(6.0, 0.0));
+                        if (slider.dragged() || slider.clicked() || slider.drag_started())
+                            && let Some(pointer) = slider.interact_pointer_pos()
+                            && let Some(tab) = self.tabs.active().map(|tab| tab.id)
+                            && track.width() > 0.0
+                        {
+                            let value = ((pointer.x - track.left()) / track.width()).clamp(0.0, 1.0);
+                            let value = (value * 100.0).round() / 100.0;
+                            actions.push(UiAction::Volume(tab, value * towavue_core::MAX_PLAYBACK_VOLUME));
+                        }
+                        let fraction = (level / towavue_core::MAX_PLAYBACK_VOLUME).clamp(0.0, 1.0);
+                        let y = track.center().y;
+                        let knob_x = track.left() + track.width() * fraction;
+                        let active = slider.hovered() || slider.dragged();
+                        let painter = ui.painter();
+                        painter.line_segment(
+                            [egui::pos2(track.left(), y), egui::pos2(track.right(), y)],
+                            egui::Stroke::new(2.0, chrome::MUTED),
+                        );
+                        painter.line_segment(
+                            [egui::pos2(track.left(), y), egui::pos2(knob_x, y)],
+                            egui::Stroke::new(2.0, chrome::FOREGROUND),
+                        );
+                        painter.circle_filled(
+                            egui::pos2(knob_x, y),
+                            if active { 6.0 } else { 5.0 },
+                            chrome::FOREGROUND,
+                        );
+                        let slider = slider.help_text(format!("{:.0}%", level * 100.0));
+                        volume_targets.push(slider);
                         self.draw_audio_track_controls(ui, actions);
                         self.draw_video_track_controls(ui, actions);
                     } else if self.animation_timeline_visible() {

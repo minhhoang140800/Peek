@@ -59,7 +59,8 @@ fn direction(delta: egui::Vec2) -> Option<Section> {
     if angle < 112.5 {
         Some(Section::File)
     } else if angle < 157.5 {
-        Some(Section::Edit)
+        // Peek: Edit menu hidden; the diagonal drag opens nothing.
+        None
     } else if angle <= 270.0 {
         Some(Section::View)
     } else {

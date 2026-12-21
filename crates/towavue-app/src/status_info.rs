@@ -310,6 +310,12 @@ impl<N: Fn(AppEvent) + Send + Sync + 'static> Application<N> {
         {
             details.folder_help = details.fields.remove(index).help;
         }
+        // Peek: keep the status bar short. Format, size, frame rate, folder
+        // position and modified date are dropped; zoom, speed and edit state stay.
+        #[cfg(not(test))]
+        details
+            .fields
+            .retain(|field| !matches!(field.group, Group::File | Group::Folder | Group::Modified));
         details.fields.sort_by_key(|field| match field.group {
             Group::Display => 0,
             Group::Playback => 1,

@@ -61,6 +61,81 @@ impl<N: Fn(AppEvent) + Send + Sync + 'static> Application<N> {
             DialogIntent::ExportFrame(intent),
         );
     }
+
+    /// Peek: Ctrl+S saves the current frame as PNG into the screenshot folder,
+    /// without a dialog.
+    pub(super) fn save_frame_screenshot(&mut self) {
+        let display_language = self.language();
+        let Some(intent) = self.capture_frame_export() else {
+            self.set_status(
+                localization::Text::FrameExportUnavailable
+                    .in_language(display_language)
+                    .into(),
+            );
+            return;
+        };
+        let folder = screenshot_folder();
+        if let Err(error) = std::fs::create_dir_all(&folder) {
+            self.set_status(format!(
+                "Could not create screenshot folder {}: {error}",
+                folder.display()
+            ));
+            return;
+        }
+        let stem = intent
+            .input
+            .logical_path()
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let millis = intent.frame.source_time().as_nanoseconds().max(0) / 1_000_000;
+        let (minutes, seconds, ms) = (millis / 60_000, millis / 1000 % 60, millis % 1000);
+        let base = format!("{stem} {minutes:02}m{seconds:02}s{ms:03}");
+        let mut target = folder.join(format!("{base}.png"));
+        let mut copy = 2;
+        while target.exists() {
+            target = folder.join(format!("{base} ({copy}).png"));
+            copy += 1;
+        }
+        self.set_status(format!("Saving screenshot to {}", target.display()));
+        intent.finish(self, Ok(Some(target)));
+    }
+
+    /// Peek: pick the folder used by Save screenshot.
+    pub(super) fn choose_screenshot_folder(&mut self) {
+        self.begin_dialog(FileDialogKind::OpenFolder, DialogIntent::ScreenshotFolder);
+    }
+
+    pub(super) fn finish_screenshot_folder(&mut self, result: Result<Option<PathBuf>, DialogError>) {
+        match result {
+            Ok(Some(folder)) => match screenshot_folder_setting()
+                .and_then(|file| std::fs::write(file, folder.to_string_lossy().as_bytes()).ok())
+            {
+                Some(()) => self.set_status(format!("Screenshots will be saved to {}", folder.display())),
+                None => self.set_status("Could not save the screenshot folder setting".to_owned()),
+            },
+            Ok(None) => {}
+            Err(error) => self.set_status(error.message(self.language())),
+        }
+    }
+}
+
+fn screenshot_folder_setting() -> Option<PathBuf> {
+    crate::configuration::path(std::env::var_os("APPDATA"), "screenshot-folder.txt").ok()
+}
+
+/// Saved choice, or Pictures\Peek Screenshots.
+pub(super) fn screenshot_folder() -> PathBuf {
+    if let Some(saved) = screenshot_folder_setting()
+        .and_then(|file| std::fs::read_to_string(file).ok())
+        .map(|text| PathBuf::from(text.trim()))
+        .filter(|path| path.is_absolute())
+    {
+        return saved;
+    }
+    let home = std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_default();
+    home.join("Pictures").join("Peek Screenshots")
 }
 
 impl PendingFrameExport {

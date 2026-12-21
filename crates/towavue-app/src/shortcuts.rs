@@ -168,7 +168,7 @@ pub fn defaults() -> ShortcutBindings {
         (CommandId::DeleteFile, "Delete"),
         (CommandId::RenameFile, "F2"),
         (CommandId::MoveFile, "F7"),
-        (CommandId::Save, "Ctrl+S"),
+        (CommandId::SaveScreenshot, "Ctrl+S"),
         (CommandId::ExportAs, "Ctrl+Shift+S"),
         (CommandId::ToggleTimeline, "T"),
         (CommandId::ToggleHardwareEncode, "Ctrl+Shift+E"),
@@ -236,7 +236,32 @@ pub fn defaults() -> ShortcutBindings {
     bindings
 }
 
-fn parse(text: &str, mut bindings: ShortcutBindings) -> Result<ShortcutBindings, Error> {
+fn parse(text: &str, defaults: ShortcutBindings) -> Result<ShortcutBindings, Error> {
+    let mut bindings = parse_file(text, defaults)?;
+    // Peek: Ctrl+S moved from Save to Save screenshot. Older files still bind
+    // save = Ctrl+S; hand that key to the screenshot unless the file names it.
+    if !text
+        .lines()
+        .any(|line| line.trim_start().starts_with("save_screenshot"))
+        && let Ok(ctrl_s) = "Ctrl+S".parse::<KeySequence>()
+    {
+        let kept: Vec<KeySequence> = bindings
+            .all(CommandId::Save)
+            .iter()
+            .filter(|sequence| **sequence != ctrl_s)
+            .cloned()
+            .collect();
+        bindings.remove(CommandId::Save);
+        for sequence in kept {
+            bindings.add(CommandId::Save, sequence);
+        }
+        bindings.remove(CommandId::SaveScreenshot);
+        bindings.add(CommandId::SaveScreenshot, ctrl_s);
+    }
+    Ok(bindings)
+}
+
+fn parse_file(text: &str, mut bindings: ShortcutBindings) -> Result<ShortcutBindings, Error> {
     let text = text.trim_start_matches('\u{feff}');
     let add_tab_bindings = text
         .lines()

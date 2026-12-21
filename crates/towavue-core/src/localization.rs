@@ -186,6 +186,8 @@ pub const fn command_text(command: CommandId) -> Text {
         CommandId::MetadataExportOptions => Text::CommandMetadataExportOptions,
         CommandId::ExportAudio => Text::CommandExportAudio,
         CommandId::ExportFrame => Text::CommandExportFrame,
+        CommandId::SaveScreenshot => Text::CommandSaveScreenshot,
+        CommandId::ScreenshotFolder => Text::CommandScreenshotFolder,
         CommandId::ToggleTimeline => Text::CommandToggleTimeline,
         CommandId::ExportQualityHigh => Text::CommandExportQualityHigh,
         CommandId::ExportQualityBalanced => Text::CommandExportQualityBalanced,

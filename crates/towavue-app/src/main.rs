@@ -633,6 +633,7 @@ enum DialogIntent {
     OpenFile,
     OpenFolder,
     ExportFrame(frame_export::PendingFrameExport),
+    ScreenshotFolder,
     Export {
         tab: TabId,
         source: PathBuf,
@@ -9001,6 +9002,8 @@ where
             CommandId::ExportFrame => {
                 self.export_current_frame();
             }
+            CommandId::SaveScreenshot => self.save_frame_screenshot(),
+            CommandId::ScreenshotFolder => self.choose_screenshot_folder(),
             CommandId::AudioExportOptions => self.open_audio_export_options(),
             CommandId::MetadataExportOptions => self.open_metadata_export_options(),
             CommandId::ToggleTimeline => {
@@ -9798,6 +9801,7 @@ where
             DialogIntent::OpenSubtitle(owner) => self.finish_subtitle_picker(owner, result),
             DialogIntent::RelocateFile => self.finish_file_destination(result),
             DialogIntent::ExportFrame(intent) => intent.finish(self, result),
+            DialogIntent::ScreenshotFolder => self.finish_screenshot_folder(result),
             DialogIntent::OpenFile => match result {
                 Ok(Some(path)) => self.open_external(path, false),
                 Ok(None) => {}

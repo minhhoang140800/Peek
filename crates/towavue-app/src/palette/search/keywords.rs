@@ -38,6 +38,8 @@ pub(super) fn phrases(command: CommandId) -> &'static str {
         ShowLicenses => "copyright|third party notices|ライセンス|著作権",
         CheckForUpdates => "upgrade|latest version|更新確認|アップデート",
         Settings => "preferences|options|configuration|設定",
+        SaveScreenshot => "screenshot|snapshot|capture frame",
+        ScreenshotFolder => "screenshot folder|snapshot location",
         SetDefaultApp => "default app|file association|open with|既定のアプリ",
         Welcome => "welcome|guide|tutorial|使い方|はじめに|ガイド|руководство|guía",
         About => "version|app information|バージョン|アプリ情報",

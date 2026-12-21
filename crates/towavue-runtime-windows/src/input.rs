@@ -52,6 +52,7 @@ pub fn configure_mouse_input<T>(builder: &mut EventLoopBuilder<T>) {
         if message.hwnd.0.is_null() {
             return false;
         }
+        log_input_lag(&message);
         if crate::file_drop_target::dispatch_drag(message.hwnd, message.message) {
             return true;
         }
@@ -83,6 +84,34 @@ pub fn configure_mouse_input<T>(builder: &mut EventLoopBuilder<T>) {
         }
         false
     });
+}
+
+/// Peek: log when mouse/keyboard input waits long in the queue (frozen-feeling UI).
+fn log_input_lag(message: &MSG) {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use windows::Win32::System::SystemInformation::GetTickCount;
+    static LAST_LOG: AtomicU32 = AtomicU32::new(0);
+    let input = (0x0100..=0x0109).contains(&message.message)
+        || (0x0200..=0x020E).contains(&message.message)
+        || (0x00A0..=0x00AD).contains(&message.message);
+    if !input {
+        return;
+    }
+    // SAFETY: GetTickCount reads a counter and has no preconditions.
+    let now = unsafe { GetTickCount() };
+    let lag = now.wrapping_sub(message.time);
+    if lag < 400 || lag > 600_000 {
+        return;
+    }
+    let last = LAST_LOG.load(Ordering::Relaxed);
+    if last != 0 && now.wrapping_sub(last) < 2000 {
+        return;
+    }
+    LAST_LOG.store(now.max(1), Ordering::Relaxed);
+    crate::diagnostic!(
+        "peek: input message 0x{:04x} handled {lag} ms after it arrived",
+        message.message
+    );
 }
 
 fn is_client_button(message: u32) -> bool {

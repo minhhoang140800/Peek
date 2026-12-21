@@ -112,50 +112,10 @@ const MENUS: &[(Text, &[&[CommandId]])] = &[
     (
         Text::MenuFile,
         &[
-            &[OpenFile, OpenFolder, OpenGallery, PinnedFolders],
-            &[
-                GoToFile,
-                OpenRecentFolder,
-                SearchCurrentFiles,
-                SearchCurrentFolders,
-                SearchEverything,
-            ],
-            &[
-                Save,
-                ExportAs,
-                ExportAudio,
-                ExportFrame,
-                AudioExportOptions,
-                MetadataExportOptions,
-                ExportQualityHigh,
-                ToggleHardwareEncode,
-            ],
+            // Peek: trimmed to what Hoang uses (2026-12-21).
+            &[SaveScreenshot, ScreenshotFolder],
             &[RenameFile, MoveFile, DeleteFile],
-            &[
-                CopyFile,
-                PasteFiles,
-                CopyFilePath,
-                RevealFile,
-                FileProperties,
-                ToggleFolderPin,
-            ],
-            &[
-                DuplicateTab,
-                CloseTab,
-                CloseOtherTabs,
-                CloseTabsLeft,
-                CloseTabsRight,
-                CloseAllTabs,
-                ReopenClosedTab,
-            ],
-            &[
-                ToggleEverythingDialogs,
-                ToggleTabIcons,
-                ToggleGroupDroppedImages,
-                ToggleReuseFolderTab,
-                OpenKeyboardSettings,
-                ReloadShortcuts,
-            ],
+            &[CopyFile, PasteFiles, CopyFilePath, RevealFile],
         ],
     ),
     (
@@ -204,78 +164,6 @@ const MENUS: &[(Text, &[&[CommandId]])] = &[
         Text::MenuView,
         &[
             &[ToggleFullscreen, ResizeViewFit],
-            &[
-                ToggleImageInterpolation,
-                ToggleImageMinification,
-                ToggleTransparencyBackground,
-            ],
-            &[TogglePause, SeekBackward, SeekForward],
-            &[
-                SeekBackwardLarge,
-                SeekForwardLarge,
-                SeekStep,
-                SeekMultiplier,
-            ],
-            &[RateDown, RateUp, ResetRate],
-            &[PreviousVideoFrame, NextVideoFrame],
-            &[StepAudioBackward, StepAudioForward],
-            &[VolumeDown, VolumeUp, ToggleMute, CycleVolumeStep],
-            &[
-                CycleAudioRepeat,
-                ToggleVideoRepeat,
-                ToggleAudioShuffle,
-                CycleAudioTrack,
-                CycleVideoTrack,
-                LoadSubtitles,
-            ],
-            &[
-                HistoryBack,
-                HistoryForward,
-                PreviousMedia,
-                NextMedia,
-                PreviousSameKind,
-                NextSameKind,
-                FolderNavigationStop,
-                MediaOrder,
-                DirectoryOrder,
-                ReloadFolderOrder,
-            ],
-            &[PreviousFolder, NextFolder, ParentFolder, FirstChildFolder],
-            &[PreviousImage, NextImage, FirstImage, LastImage],
-            &[PreviousTab, NextTab],
-            &[
-                ZoomIn,
-                ZoomOut,
-                ActualSize,
-                FitToWindow,
-                CoverWindow,
-                ZoomSelection,
-            ],
-            &[
-                WindowZoom25,
-                WindowZoom50,
-                WindowZoom100,
-                WindowZoom200,
-                FitWindowToZoom,
-            ],
-            &[
-                ToggleReadingMode,
-                IncreaseReadingPages,
-                DecreaseReadingPages,
-                IncreaseReadingFirstPage,
-                DecreaseReadingFirstPage,
-                ToggleReadingAxis,
-                ReverseReadingOrder,
-                ReadingLeft,
-                ReadingRight,
-            ],
-            &[
-                ToggleFilmstrip,
-                FilmstripGrid,
-                FocusSearch,
-                ToggleTimeline,
-                ToggleCommandPalette,
-            ],
         ],
     ),
     (
@@ -327,9 +215,6 @@ const MENUS: &[(Text, &[&[CommandId]])] = &[
         &[
             &[Settings],
             &[SetDefaultApp, CheckForUpdates],
-            &[Welcome],
-            &[ShowLicenses],
-            &[About],
         ],
     ),
 ];
@@ -385,8 +270,12 @@ pub(crate) fn show_section_with_recent(
 ) -> Option<CommandId> {
     crate::chrome::menu(ui);
     let mut chosen = None;
-    if let Some(section) = initial {
+    // Peek: the Edit menu is hidden; its logo drag gesture opens nothing.
+    if let Some(section) = initial.filter(|section| *section != Section::Edit) {
         return show_items(ui, section.key(), context, shortcuts, recent, None).0;
+    }
+    if initial.is_some() {
+        return None;
     }
     let keyboard = MenuKeyboard::begin(ui);
     let requested_category = keyboard
@@ -415,7 +304,12 @@ pub(crate) fn show_section_with_recent(
     let mut categories = vec![(row.response.id, true)];
     for (title, _) in MENUS
         .iter()
-        .filter(|(title, _)| !matches!(*title, Text::MenuImageJump | Text::MenuVideoSeek))
+        .filter(|(title, _)| {
+            !matches!(
+                *title,
+                Text::MenuImageJump | Text::MenuVideoSeek | Text::MenuEdit
+            )
+        })
     {
         let (response, command) =
             submenu(ui, *title, context, shortcuts, requested_category, recent);

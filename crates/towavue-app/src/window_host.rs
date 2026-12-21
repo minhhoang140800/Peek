@@ -85,6 +85,9 @@ type WindowApplication = Application<Box<dyn Fn(AppEvent) + Send + Sync>>;
 #[cfg(test)]
 type CapturedEvents = Arc<std::sync::Mutex<Option<VecDeque<Event>>>>;
 
+/// 0 = not set yet, 1 = raw mouse off, 2 = on while focused.
+static RAW_MOUSE_MODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
 pub(crate) struct WindowHost {
     updates: updates::Updates,
     language: language::State,
@@ -1026,6 +1029,23 @@ impl ApplicationHandler<Event> for WindowHost {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        // Peek: raw mouse input (WM_INPUT) arrives once per mouse report, up to
+        // 1000-8000 per second on gaming mice. winit listens to it whenever a
+        // window is focused by default, which starved the event loop during video
+        // playback (no hover, clicks, Space, minimize or close). Only the raw-delta
+        // drags need it, so listen while one is active.
+        let raw_needed = self
+            .windows
+            .values()
+            .any(|app| app.track_drag.is_some() || app.reading_drag.is_some());
+        let wanted = if raw_needed { 2 } else { 1 };
+        if RAW_MOUSE_MODE.swap(wanted, std::sync::atomic::Ordering::Relaxed) != wanted {
+            event_loop.listen_device_events(if raw_needed {
+                winit::event_loop::DeviceEvents::WhenFocused
+            } else {
+                winit::event_loop::DeviceEvents::Never
+            });
+        }
         self.start_pending(event_loop, true);
         self.open_pending_launches(event_loop, true);
         self.update_tab_drops(event_loop, true);

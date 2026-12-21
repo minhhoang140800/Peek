@@ -134,6 +134,8 @@ pub enum CommandId {
     ExportAs,
     ExportAudio,
     ExportFrame,
+    SaveScreenshot,
+    ScreenshotFolder,
     AudioExportOptions,
     MetadataExportOptions,
     ToggleTimeline,
@@ -376,6 +378,8 @@ impl CommandId {
             Self::ExportAs => "export_as",
             Self::ExportAudio => "export_audio",
             Self::ExportFrame => "export_frame",
+            Self::SaveScreenshot => "save_screenshot",
+            Self::ScreenshotFolder => "screenshot_folder",
             Self::AudioExportOptions => "audio_export_options",
             Self::MetadataExportOptions => "metadata_export_options",
             Self::ToggleTimeline => "toggle_timeline",
@@ -807,7 +811,9 @@ impl CommandDefinition {
         {
             return false;
         }
-        if self.id == CommandId::ExportFrame && !context.has_video_frame {
+        if matches!(self.id, CommandId::ExportFrame | CommandId::SaveScreenshot)
+            && !context.has_video_frame
+        {
             return false;
         }
         if (matches!(
@@ -1138,6 +1144,8 @@ const COMMANDS: &[CommandDefinition] = &[
     command(CommandId::MetadataExportOptions, ANY_MEDIA),
     command(CommandId::ExportAudio, &[MediaKind::Video]),
     command(CommandId::ExportFrame, &[MediaKind::Video]),
+    command(CommandId::SaveScreenshot, &[MediaKind::Video]),
+    command(CommandId::ScreenshotFolder, &[]),
     command(CommandId::ToggleTimeline, PLAYABLE_MEDIA),
     command(CommandId::ExportQualityHigh, &[MediaKind::Video]),
     command(CommandId::ExportQualityBalanced, &[MediaKind::Video]),

@@ -1219,7 +1219,16 @@ impl PlaybackSession {
         self.video_refresh_pending = true;
         self.video_rx.take();
         if let Some(thread) = self.video_thread.take() {
+            let started = std::time::Instant::now();
             self.video_input = thread.join().ok().flatten();
+            // Peek: this join runs on the UI thread; log slow stops.
+            let elapsed = started.elapsed();
+            if elapsed >= std::time::Duration::from_millis(150) {
+                crate::diagnostic!(
+                    "peek: waited {} ms for the video decoder to stop",
+                    elapsed.as_millis()
+                );
+            }
         }
     }
 

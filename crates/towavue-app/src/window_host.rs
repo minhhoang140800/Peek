@@ -950,6 +950,7 @@ impl ApplicationHandler<Event> for WindowHost {
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Event) {
+        let started = std::time::Instant::now();
         match event {
             Event::Window(key, drag @ AppEvent::NativeFileDrag(..)) => {
                 if let Some(app) = self.windows.get_mut(&key) {
@@ -961,6 +962,13 @@ impl ApplicationHandler<Event> for WindowHost {
         self.start_pending(event_loop, true);
         self.open_pending_launches(event_loop, true);
         self.update_tab_drops(event_loop, true);
+        let elapsed = started.elapsed();
+        if elapsed >= std::time::Duration::from_millis(250) {
+            towavue_runtime_windows::diagnostic!(
+                "peek: UI stalled {} ms handling an app event",
+                elapsed.as_millis()
+            );
+        }
     }
 
     fn window_event(
@@ -977,11 +985,30 @@ impl ApplicationHandler<Event> for WindowHost {
                     .map(|_| *key)
             });
         }
+        // Peek: record UI-thread stalls so a frozen window leaves evidence in the log.
+        let started = std::time::Instant::now();
+        let kind = match &event {
+            WindowEvent::RedrawRequested => "redraw",
+            WindowEvent::MouseInput { .. } => "mouse button",
+            WindowEvent::CursorMoved { .. } => "cursor move",
+            WindowEvent::KeyboardInput { .. } => "key",
+            WindowEvent::Resized(_) => "resize",
+            WindowEvent::Focused(_) => "focus",
+            WindowEvent::Occluded(_) => "occluded",
+            _ => "other",
+        };
         if let Some(app) = self.native_window(window_id) {
             app.window_event(event_loop, window_id, event);
         }
         self.recover_pending_graphics();
         self.update_tab_drops(event_loop, true);
+        let elapsed = started.elapsed();
+        if elapsed >= std::time::Duration::from_millis(250) {
+            towavue_runtime_windows::diagnostic!(
+                "peek: UI stalled {} ms handling {kind}",
+                elapsed.as_millis()
+            );
+        }
     }
 
     fn device_event(

@@ -21,11 +21,10 @@ pub(crate) fn batch_size() -> u64 {
     }
     #[cfg(test)]
     return BATCH_OVERRIDE.load(std::sync::atomic::Ordering::Relaxed);
-    // Peek: pacing off in production. Measured on a 1080p H.264 file with
-    // 10 s keyframe spacing: seek median 300 ms -> 155 ms, worst 900 ms ->
-    // 330 ms; peak UI frame time 34 ms either way for windows of 16+ packets.
+    // Peek 0.1.2-0.1.4 set 0 (no pacing) for faster seeks; restored to towavue's
+    // value after video controls froze during playback in 0.1.4.
     #[cfg(not(test))]
-    0
+    8
 }
 
 #[derive(Debug, PartialEq, Eq)]

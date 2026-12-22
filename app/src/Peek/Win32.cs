@@ -17,6 +17,17 @@ static class Win32
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT point);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern IntPtr SetFocus(IntPtr window);
+    [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT point);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+
+    /// <summary>True when the window under the cursor belongs to this process (not covered by another app).</summary>
+    public static bool CursorOverOwnWindow(POINT cursor)
+    {
+        var window = WindowFromPoint(cursor);
+        if (window == IntPtr.Zero) return false;
+        GetWindowThreadProcessId(window, out var pid);
+        return pid == (uint)Environment.ProcessId;
+    }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassNameW(IntPtr window, System.Text.StringBuilder name, int size);
 
     [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]

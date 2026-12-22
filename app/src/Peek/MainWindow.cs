@@ -141,8 +141,8 @@ public sealed partial class MainWindow : Window
         _edgeTimer = Timer(80, DispatcherPriority.Background, RefreshEdges);
         _toastTimer = Timer(2600, DispatcherPriority.Background, () => { _toast.IsOpen = false; _toastTimer!.Stop(); });
         _clickTimer = Timer(260, DispatcherPriority.Input, () => { _clickTimer!.Stop(); TogglePause(); });
-        Activated += (_, _) => _edgeTimer.Start();
-        Deactivated += (_, _) => { _edgeTimer.Stop(); ShowEdges(false, false); };
+        // The edge bars follow the mouse whether or not Peek is the active window.
+        Opened += (_, _) => _edgeTimer.Start();
         Closing += (_, _) => SaveWindow();
         ShowEmpty();
         DispatcherTimer.RunOnce(() => _ = AutoUpdateAsync(), TimeSpan.FromSeconds(12));
@@ -998,12 +998,13 @@ public sealed partial class MainWindow : Window
 
     void RefreshEdges()
     {
-        if (Neighbor(1) < 0 || !IsActive || !_stage.IsVisible || Editing)
+        if (Neighbor(1) < 0 || WindowState == WindowState.Minimized || !_stage.IsVisible || Editing)
         {
             ShowEdges(false, false);
             return;
         }
         if (!Win32.GetCursorPos(out var cursor)) return;
+        if (!Win32.CursorOverOwnWindow(cursor)) { ShowEdges(false, false); return; }
         var point = this.PointToClient(new PixelPoint(cursor.X, cursor.Y));
         var origin = _stage.TranslatePoint(new Point(0, 0), this) ?? default;
         var local = point - origin;

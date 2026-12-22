@@ -34,10 +34,30 @@ public static class AiTools
     static readonly Dictionary<string, DateTime> LastUse = new();
     static readonly Dictionary<string, int> InUse = new();
     static readonly HashSet<string> Verified = new();
+    // One download and one inference per model file at a time: no shared .part file,
+    // and a GPU session is never disposed while another run uses it.
+    static readonly Dictionary<string, SemaphoreSlim> ModelLocks = new();
+
+    static SemaphoreSlim LockFor(string key)
+    {
+        lock (Gate)
+        {
+            if (!ModelLocks.TryGetValue(key, out var gate)) ModelLocks[key] = gate = new SemaphoreSlim(1, 1);
+            return gate;
+        }
+    }
     static Timer? _idle;
 
     /// <summary>Path of a ready model, downloading it first if needed. progress: 0..1.</summary>
     public static async Task<string> EnsureAsync(Model model, Action<double>? progress, CancellationToken cancel)
+    {
+        var gate = LockFor("download:" + model.File);
+        await gate.WaitAsync(cancel);
+        try { return await EnsureCoreAsync(model, progress, cancel); }
+        finally { gate.Release(); }
+    }
+
+    static async Task<string> EnsureCoreAsync(Model model, Action<double>? progress, CancellationToken cancel)
     {
         Directory.CreateDirectory(Folder);
         var target = Path.Combine(Folder, model.File);
@@ -94,11 +114,14 @@ public static class AiTools
     /// <summary>Runs on the GPU session; if DirectML cannot execute the graph, retries on the CPU.</summary>
     static T RunWithFallback<T>(string path, Func<InferenceSession, T> run)
     {
+        var gate = LockFor("run:" + path);
+        gate.Wait();
         lock (Gate) InUse[path] = InUse.GetValueOrDefault(path) + 1;
         try { return RunOnce(path, run); }
         finally
         {
             lock (Gate) { InUse[path] = InUse.GetValueOrDefault(path) - 1; LastUse[path] = DateTime.UtcNow; }
+            gate.Release();
         }
     }
 

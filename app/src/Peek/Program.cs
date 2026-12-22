@@ -5,7 +5,8 @@ namespace Peek;
 
 static class Program
 {
-    static readonly string PipeName = "peek-2-" + Environment.UserName;
+    // PEEK_INSTANCE gives test runs their own instance, so they never reach the user's window.
+    static readonly string PipeName = "peek-2-" + Environment.UserName + Environment.GetEnvironmentVariable("PEEK_INSTANCE");
 
     [STAThread]
     public static int Main(string[] args)

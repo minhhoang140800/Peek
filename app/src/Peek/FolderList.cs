@@ -65,7 +65,8 @@ public static class FolderList
                 .Select((item, i) => (item, key: rank.TryGetValue(Path.GetFileName(item.Path), out var r) ? r : names.Count + i))
                 .OrderBy(x => x.key).Select(x => x.item).ToList();
         }
-        Sort(items, order == ListOrder.Name ? "prop:System.ItemNameDisplay;" : "prop:-System.DateModified;");
+        // Explorer mode without a readable Explorer window: Explorer's default, natural name order.
+        Sort(items, order == ListOrder.Newest ? "prop:-System.DateModified;" : "prop:System.ItemNameDisplay;");
         return items;
     }
 
@@ -151,14 +152,18 @@ static class ExplorerOrder
     {
         lock (Gate)
         {
-            if (_busy is { IsAlive: true }) return null;
+            if (_busy is { IsAlive: true }) { Log.Write("explorer order: previous query still running"); return null; }
             List<string>? result = null;
-            var thread = new Thread(() => { try { result = Read(folder, launcher); } catch { } });
+            var thread = new Thread(() =>
+            {
+                try { result = Read(folder, launcher); }
+                catch (Exception error) { Log.Write("explorer order failed: " + error.GetType().Name + ": " + error.Message); }
+            });
             thread.SetApartmentState(ApartmentState.STA);
             thread.IsBackground = true;
             thread.Start();
             _busy = thread;
-            if (!thread.Join(3000)) return null;
+            if (!thread.Join(8000)) { Log.Write("explorer order: Explorer did not answer in 8 s"); return null; }
             return result;
         }
     }
@@ -171,7 +176,9 @@ static class ExplorerOrder
         dynamic windows = shell.Windows();
         var wanted = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         object? best = null;
+        bool fromLauncher = false;
         int count = windows.Count;
+        var seen = new List<string>();
         for (int i = 0; i < count; i++)
         {
             try
@@ -179,14 +186,22 @@ static class ExplorerOrder
                 dynamic window = windows.Item(i);
                 if (window == null) continue;
                 string path = window.Document.Folder.Self.Path;
+                seen.Add(path);
                 if (!string.Equals(Path.TrimEndingDirectorySeparator(path), wanted, StringComparison.OrdinalIgnoreCase)) continue;
                 long hwnd = window.HWND;
-                if (launcher != IntPtr.Zero && hwnd == launcher.ToInt64()) { best = window; break; }
+                if (launcher != IntPtr.Zero && hwnd == launcher.ToInt64()) { best = window; fromLauncher = true; break; }
                 best ??= window;
             }
             catch { /* closing windows, Internet Explorer */ }
         }
-        return best == null ? null : ViewOrder(best);
+        if (best == null)
+        {
+            Log.Write($"explorer order: no Explorer window on {wanted} ({count} windows: {string.Join(" | ", seen)})");
+            return null;
+        }
+        var names = ViewOrder(best);
+        Log.Write($"explorer order: {(fromLauncher ? "launching" : "other")} window, {names?.Count.ToString() ?? "no"} items");
+        return names;
     }
 
     [ComImport, Guid("b63ea76d-1f85-456f-a19c-48159efa858b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

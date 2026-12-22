@@ -92,6 +92,7 @@ public sealed partial class MainWindow : Window
     bool _lastPaused = true;
     int _lastSecond = -1;
     int _mouseTicks;
+    bool _buffering;
     double _lastDuration = -1;
     string? _pendingMedia;
     Updater.Release? _available;
@@ -801,6 +802,13 @@ public sealed partial class MainWindow : Window
         if (mpv == null || _kind == MediaKind.Image) return;
         // mpv may (re)create its inner window; keep it disabled so clicks reach Peek.
         if (++_mouseTicks % 10 == 1) _videoHost.CaptureMouseFromPlayer();
+        // Network buffering: a quiet notice over the video while mpv waits for data.
+        if (mpv.Buffering != _buffering)
+        {
+            _buffering = mpv.Buffering;
+            if (_buffering) { _toastTimer.Stop(); _toastText.Text = "Đang tải video từ ổ mạng…"; _toast.IsOpen = true; }
+            else if (_toastText.Text == "Đang tải video từ ổ mạng…") _toast.IsOpen = false;
+        }
         bool paused = mpv.Paused || mpv.Ended;
         if (paused != _lastPaused)
         {
@@ -1310,6 +1318,10 @@ public sealed partial class MainWindow : Window
             case "speed": OpenSpeedMenu(); break;
             case "prev": Navigate(-1); break;
             case "state":
+                if (_mpv != null && _kind != MediaKind.Image)
+                    Log.Write("mpv: " + string.Join(" ", new[] { "frame-drop-count", "decoder-frame-drop-count", "vo-delayed-frame-count",
+                        "paused-for-cache", "demuxer-cache-duration", "cache-speed", "hwdec-current", "estimated-vf-fps" }
+                        .Select(n => n + "=" + (_mpv.GetString(n) ?? "-"))));
                 Log.Write($"state: file={_current} kind={_kind} index={_index}/{_list.Count} time={_mpv?.Time:0.00} duration={_mpv?.Duration:0.00} paused={_mpv?.Paused} ended={_mpv?.Ended}");
                 break;
         }

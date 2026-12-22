@@ -22,6 +22,17 @@ public sealed class Mpv : IDisposable
     [DllImport(Lib)] static extern int mpv_observe_property(IntPtr ctx, ulong reply, byte[] name, int format);
     [DllImport(Lib)] static extern IntPtr mpv_wait_event(IntPtr ctx, double timeout);
     [DllImport(Lib)] static extern void mpv_wakeup(IntPtr ctx);
+    [DllImport(Lib)] static extern IntPtr mpv_get_property_string(IntPtr ctx, byte[] name);
+    [DllImport(Lib)] static extern void mpv_free(IntPtr data);
+
+    /// <summary>Synchronous read, for diagnostics only (never from the UI's hot path).</summary>
+    public string? GetString(string name)
+    {
+        if (_ctx == IntPtr.Zero) return null;
+        var p = mpv_get_property_string(_ctx, U8(name));
+        if (p == IntPtr.Zero) return null;
+        try { return Marshal.PtrToStringUTF8(p); } finally { mpv_free(p); }
+    }
 
     const int FormatString = 1, FormatFlag = 3, FormatInt64 = 4, FormatDouble = 5;
     const int EventShutdown = 1, EventCommandReply = 5, EventStartFile = 6, EventEndFile = 7, EventFileLoaded = 8,
@@ -45,6 +56,8 @@ public sealed class Mpv : IDisposable
     public volatile bool Paused;
     public volatile bool Ended;
     public volatile bool Loaded;
+    /// <summary>Playback waits for the network (cache-pause).</summary>
+    public volatile bool Buffering;
     volatile bool _started;
     long _entry = -1;
     double _time, _duration;
@@ -83,9 +96,16 @@ public sealed class Mpv : IDisposable
         Option("background-color", "#000000");
         Option("background", "color");
         Option("cache", "yes");
-        Option("demuxer-max-bytes", "64MiB");
-        Option("demuxer-max-back-bytes", "16MiB");
-        Option("demuxer-readahead-secs", "10");
+        // Network shares are often barely faster than high-bitrate videos (a 100 Mbit link
+        // vs a 73 Mbit clip). Read in large blocks, buffer a few seconds before starting and,
+        // when the buffer runs dry, pause until 3 s are buffered again instead of stuttering.
+        // What was read stays in memory, so seeking back or replaying needs no new download.
+        Option("stream-buffer-size", "1MiB");
+        Option("demuxer-max-bytes", "192MiB");
+        Option("demuxer-max-back-bytes", "192MiB");
+        Option("demuxer-readahead-secs", "60");
+        Option("cache-pause-initial", "yes");
+        Option("cache-pause-wait", "3");
         Option("hr-seek", "yes");
         Option("screenshot-format", "png");
         Option("screenshot-png-compression", "3");
@@ -95,6 +115,13 @@ public sealed class Mpv : IDisposable
         Option("config", "no");
         Option("load-scripts", "no");
         Option("ytdl", "no");
+        // Test runs (PEEK_INSTANCE) never play sound; PEEK_MPV_OPTS="k=v;k=v" tries options.
+        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PEEK_INSTANCE"))) Option("ao", "null");
+        foreach (var pair in (Environment.GetEnvironmentVariable("PEEK_MPV_OPTS") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var at = pair.IndexOf('=');
+            if (at > 0) Option(pair[..at], pair[(at + 1)..]);
+        }
         var log = Environment.GetEnvironmentVariable("PEEK_MPV_LOG");
         if (!string.IsNullOrEmpty(log)) { Option("log-file", log); Option("msg-level", "all=v"); }
         if (mpv_initialize(_ctx) < 0)
@@ -109,6 +136,7 @@ public sealed class Mpv : IDisposable
         Observe(4, "eof-reached", FormatFlag);
         Observe(5, "dwidth", FormatInt64);
         Observe(6, "dheight", FormatInt64);
+        Observe(7, "paused-for-cache", FormatFlag);
         // Mouse actions on the video surface come back as script messages.
         Command("keybind", "MBTN_LEFT", "script-message peek click");
         Command("keybind", "MBTN_LEFT_DBL", "script-message peek dblclick");
@@ -244,6 +272,7 @@ public sealed class Mpv : IDisposable
             case 4: Ended = has && Marshal.ReadInt32(property.Data) != 0; break;
             case 5: Interlocked.Exchange(ref _videoWidth, has ? Marshal.ReadInt64(property.Data) : 0); break;
             case 6: Interlocked.Exchange(ref _videoHeight, has ? Marshal.ReadInt64(property.Data) : 0); break;
+            case 7: Buffering = has && Marshal.ReadInt32(property.Data) != 0; break;
         }
     }
 

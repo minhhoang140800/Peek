@@ -128,6 +128,7 @@ public sealed partial class MainWindow : Window
         BuildStage();
         BuildControls();
         BuildPopups();
+        BuildContextMenu();
 
         _root.RowDefinitions = new RowDefinitions("36,*,Auto");
         Grid.SetRow(_titleRow, 0);
@@ -1059,6 +1060,8 @@ public sealed partial class MainWindow : Window
             case Key.Down when media: SetVolume(_settings.Volume - 5); break;
             case Key.M when media: ToggleMute(); break;
             case Key.S when ctrl: Screenshot(); break;
+            case Key.C when ctrl && e.KeyModifiers.HasFlag(KeyModifiers.Shift): CopyFile(); break;
+            case Key.C when ctrl: if (_kind == MediaKind.Image) CopyPicture(); else CopyFile(); break;
             case Key.F11: ToggleFullscreen(); break;
             case Key.Escape when WindowState == WindowState.FullScreen: ToggleFullscreen(); break;
             case Key.F2: _ = RenameAsync(); break;
@@ -1311,6 +1314,9 @@ public sealed partial class MainWindow : Window
                 break;
             case "edges": _edgeTimer.Stop(); ShowEdges(true, true); break;
             case "menu": OpenMenu(); break;
+            case "copy-image": CopyPicture(); break;
+            case "copy-file": CopyFile(); break;
+            case "context": ShowContextMenu(_stage, new Point(200, 200)); break;
             case "tool-crop": StartTool(Tool.Crop); break;
             case "tool-erase": StartTool(Tool.Erase); break;
             case "zoom-200": SetZoomPercent(200); break;

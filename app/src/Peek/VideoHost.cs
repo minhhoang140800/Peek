@@ -58,6 +58,8 @@ public sealed class VideoHost : NativeControlHost
     public event Action<int>? ZoomWheel;
     /// <summary>Middle-button drag, in physical pixels since the last move.</summary>
     public event Action<int, int>? Pan;
+    /// <summary>Right-click, in client pixels of this window.</summary>
+    public event Action<int, int>? RightClicked;
 
     int _lastX, _lastY;
     bool _panning;
@@ -141,6 +143,9 @@ public sealed class VideoHost : NativeControlHost
                     host._lastX = x;
                     host._lastY = y;
                 }
+                return IntPtr.Zero;
+            case 0x0205: // WM_RBUTTONUP
+                host.RightClicked?.Invoke(x, y);
                 return IntPtr.Zero;
             case WM_MBUTTONUP:
                 host._panning = false;

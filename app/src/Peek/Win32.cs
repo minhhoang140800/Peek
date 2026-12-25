@@ -28,6 +28,13 @@ static class Win32
         GetWindowThreadProcessId(window, out var pid);
         return pid == (uint)Environment.ProcessId;
     }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RECT { public int Left, Top, Right, Bottom; public override string ToString() => $"{Left},{Top},{Right},{Bottom}"; }
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out RECT rect);
+    [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr window, out RECT rect);
+    [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out RECT value, int size);
+    [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr window);
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassNameW(IntPtr window, System.Text.StringBuilder name, int size);
 
     [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]

@@ -144,7 +144,8 @@ public sealed partial class MainWindow : Window
         _toastTimer = Timer(2600, DispatcherPriority.Background, () => { _toast.IsOpen = false; _toastTimer!.Stop(); });
         _clickTimer = Timer(260, DispatcherPriority.Input, () => { _clickTimer!.Stop(); TogglePause(); });
         // The edge bars follow the mouse whether or not Peek is the active window.
-        Opened += (_, _) => _edgeTimer.Start();
+        Opened += (_, _) => { _edgeTimer.Start(); FitChrome(); };
+        ScalingChanged += (_, _) => FitChrome();
         Closing += (_, _) => SaveWindow();
         ShowEmpty();
         DispatcherTimer.RunOnce(() => _ = AutoUpdateAsync(), TimeSpan.FromSeconds(12));
@@ -463,6 +464,7 @@ public sealed partial class MainWindow : Window
     }
 
     IntPtr _launcher;
+    string? _orderSource;
 
     public void Open(string path) => Open(path, IntPtr.Zero);
 
@@ -520,6 +522,7 @@ public sealed partial class MainWindow : Window
     {
         _list = list;
         _listFolder = folder;
+        _orderSource = (list as MediaList)?.Source;
         _index = _current == null ? -1 : list.FindIndex(e => string.Equals(e.Path, _current, StringComparison.OrdinalIgnoreCase));
         UpdatePosition();
     }
@@ -542,7 +545,7 @@ public sealed partial class MainWindow : Window
         else _position.Text = "";
         _orderLabel.Text = _settings.Order switch
         {
-            ListOrder.Explorer => "Theo Explorer",
+            ListOrder.Explorer => _orderSource == "rustyfiles" ? "Theo rustyfiles" : "Theo Explorer",
             ListOrder.Name => "Tên A-Z",
             _ => "Mới sửa trước",
         };
@@ -978,6 +981,21 @@ public sealed partial class MainWindow : Window
         mpv.SetDouble("video-pan-y", _panY);
     }
 
+    /// <summary>Test hook: where the title row, caption buttons and bottom bar land on screen.</summary>
+    void LogGeometry()
+    {
+        var hwnd = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+        Win32.GetWindowRect(hwnd, out var window);
+        Win32.GetClientRect(hwnd, out var client);
+        Win32.DwmGetWindowAttribute(hwnd, 5, out var caption, 16);
+        string At(Control c) => c.IsVisible && c.Bounds.Height > 0
+            ? $"{c.PointToScreen(new Point(0, 0))}..{c.PointToScreen(new Point(c.Bounds.Width, c.Bounds.Height))}" : "hidden";
+        Log.Write($"geom: state={WindowState} dpi={Win32.GetDpiForWindow(hwnd)} offscreen={OffScreenMargin} decoration={WindowDecorationMargin} " +
+                  $"window={window} client={client} caption={caption}");
+        Log.Write($"geom: title={At(_titleRow)} more={At(_moreButton)} name={At(_fileName)} path={At(_filePath)} root={At(_root)}");
+        Log.Write($"geom: controls={At(_controls)} image-row={At(_imageRow)} position={At(_position)} order={At(_orderLabel)} info={At(_imageInfo)} zoom={At(_imageZoomButton)} tool0={At(_toolButtons[0])}");
+    }
+
     void Screenshot()
     {
         if (_mpv == null || _kind != MediaKind.Video || _current == null) return;
@@ -998,7 +1016,45 @@ public sealed partial class MainWindow : Window
         if (full) _beforeFullscreen = WindowState;
         WindowState = full ? WindowState.FullScreen : _beforeFullscreen;
         _titleRow.IsVisible = !full;
-        _root.RowDefinitions[0].Height = full ? new GridLength(0) : new GridLength(36);
+        _root.RowDefinitions[0].Height = full ? new GridLength(0) : new GridLength(_titleHeight);
+    }
+
+    double _titleHeight = 36;
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        // The window rect is final only after the state change is processed.
+        if (change.Property == WindowStateProperty) Dispatcher.UIThread.Post(FitChrome, DispatcherPriority.Background);
+    }
+
+    /// <summary>
+    /// Keeps the custom title row and bottom bar inside the visible area. A maximized window
+    /// hangs its frame width (8 px at 100%) off every screen edge, which cut the top of the
+    /// title row and the bottom of the control bar. Also sizes the title row to the system
+    /// caption buttons so the "..." button and file name share their centre line.
+    /// </summary>
+    void FitChrome()
+    {
+        var hwnd = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+        if (hwnd == IntPtr.Zero) return;
+        double scale = RenderScaling;
+        var margin = default(Thickness);
+        if (WindowState == WindowState.Maximized && Screens.ScreenFromWindow(this) is { } screen && Win32.GetWindowRect(hwnd, out var window))
+        {
+            var work = screen.WorkingArea;
+            margin = new Thickness(Math.Max(0, work.X - window.Left) / scale, Math.Max(0, work.Y - window.Top) / scale,
+                                   Math.Max(0, window.Right - work.Right) / scale, Math.Max(0, window.Bottom - work.Bottom) / scale);
+        }
+        _root.Margin = margin;
+        if (Win32.DwmGetWindowAttribute(hwnd, 5, out var caption, 16) == 0)
+        {
+            double height = (caption.Bottom - caption.Top) / scale;
+            if (height is >= 20 and <= 60) _titleHeight = Math.Round(height);
+        }
+        // Drag area matches the row, so the top of the image is not a window-drag zone.
+        if (ExtendClientAreaTitleBarHeightHint != _titleHeight) ExtendClientAreaTitleBarHeightHint = _titleHeight;
+        if (WindowState != WindowState.FullScreen) _root.RowDefinitions[0].Height = new GridLength(_titleHeight);
     }
 
     // =====================================================================
@@ -1312,6 +1368,10 @@ public sealed partial class MainWindow : Window
                     bitmap.Save(Path.Combine(Path.GetTempPath(), "peek-snap.png"));
                 }
                 break;
+            case "maximize": WindowState = WindowState.Maximized; break;
+            case "restore": WindowState = WindowState.Normal; break;
+            case "geom": LogGeometry(); break;
+            case "order": Log.Write($"order: {_orderLabel.Text} index={_index} first: " + string.Join(" | ", _list.Take(6).Select(e => Path.GetFileName(e.Path)))); break;
             case "edges": _edgeTimer.Stop(); ShowEdges(true, true); break;
             case "menu": OpenMenu(); break;
             case "copy-image": CopyPicture(); break;

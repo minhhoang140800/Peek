@@ -61,13 +61,19 @@ public static class FolderList
             var rank = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < names.Count; i++) rank.TryAdd(names[i], i);
             Sort(items, "prop:System.ItemNameDisplay;");
-            return items
+            return new MediaList(items
                 .Select((item, i) => (item, key: rank.TryGetValue(Path.GetFileName(item.Path), out var r) ? r : names.Count + i))
-                .OrderBy(x => x.key).Select(x => x.item).ToList();
+                .OrderBy(x => x.key).Select(x => x.item)) { Source = "Explorer" };
+        }
+        if (order == ListOrder.Explorer && RustyfilesOrder.SortFor(folder) is { } rusty)
+        {
+            // No Explorer window on the folder, but the rustyfiles file manager is open: use its saved sort.
+            Sort(items, rusty);
+            return new MediaList(items) { Source = "rustyfiles" };
         }
         // Explorer mode without a readable Explorer window: Explorer's default, natural name order.
         Sort(items, order == ListOrder.Newest ? "prop:-System.DateModified;" : "prop:System.ItemNameDisplay;");
-        return items;
+        return new MediaList(items);
     }
 
     static void Sort(List<MediaEntry> items, string sortColumns)
@@ -92,6 +98,73 @@ public static class FolderList
             if (descending) result = -result;
             return result != 0 ? result : byName(a, b);
         });
+    }
+}
+
+/// <summary>A folder listing plus where its order came from ("Explorer", "rustyfiles" or null).</summary>
+public sealed class MediaList : List<MediaEntry>
+{
+    public MediaList(IEnumerable<MediaEntry> items) : base(items) { }
+    public string? Source { get; init; }
+}
+
+/// <summary>
+/// Sort order the rustyfiles file manager shows for a folder: per-folder entries in
+/// %APPDATA%\rustyfiles\layouts.json ({"d:\\path": {"sort": "Created", "desc": true}}),
+/// otherwise default_sort / default_sort_desc in settings.toml.
+/// </summary>
+static class RustyfilesOrder
+{
+    public static string? SortFor(string folder)
+    {
+        try
+        {
+            if (System.Diagnostics.Process.GetProcessesByName("rustyfiles") is not { Length: > 0 } running) return null;
+            foreach (var p in running) p.Dispose();
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "rustyfiles");
+            string? sort = null; bool desc = false; string source = "default";
+            var layouts = Path.Combine(dir, "layouts.json");
+            if (File.Exists(layouts))
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(layouts));
+                var key = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)).ToLowerInvariant();
+                foreach (var entry in doc.RootElement.EnumerateObject())
+                {
+                    if (!string.Equals(Path.TrimEndingDirectorySeparator(entry.Name), key, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (entry.Value.TryGetProperty("sort", out var s) && s.ValueKind == System.Text.Json.JsonValueKind.String) sort = s.GetString();
+                    if (entry.Value.TryGetProperty("desc", out var d) && d.ValueKind is System.Text.Json.JsonValueKind.True) desc = true;
+                    source = "folder";
+                    break;
+                }
+            }
+            if (sort == null)
+            {
+                var settings = Path.Combine(dir, "settings.toml");
+                if (!File.Exists(settings)) return null;
+                foreach (var line in File.ReadLines(settings))
+                {
+                    var m = System.Text.RegularExpressions.Regex.Match(line, @"^\s*(default_sort|default_sort_desc)\s*=\s*""?([A-Za-z]+)""?");
+                    if (!m.Success) continue;
+                    if (m.Groups[1].Value == "default_sort") sort = m.Groups[2].Value;
+                    else desc = m.Groups[2].Value == "true";
+                }
+            }
+            var column = sort switch
+            {
+                "Modified" => "System.DateModified",
+                "Created" => "System.DateCreated",
+                "Size" => "System.Size",
+                "Type" => "System.ItemTypeText",
+                _ => "System.ItemNameDisplay",   // Name, Tag, Path, Sync
+            };
+            Log.Write($"explorer order: rustyfiles {source} sort {sort ?? "Name"}{(desc ? " desc" : "")}");
+            return "prop:" + (desc ? "-" : "") + column + ";";
+        }
+        catch (Exception error)
+        {
+            Log.Write("explorer order: rustyfiles settings unreadable: " + error.Message);
+            return null;
+        }
     }
 }
 

@@ -43,8 +43,8 @@ public sealed partial class MainWindow
 
         var items = new (Tool tool, string icon, string label, string tip)[]
         {
-            (Tool.Crop, IconCrop, "Cắt", "Cắt ảnh (lưu bản mới)"),
-            (Tool.Resize, IconResize, "Kích thước", "Đổi kích thước (lưu bản mới)"),
+            (Tool.Crop, IconCrop, "Cắt", "Cắt ảnh"),
+            (Tool.Resize, IconResize, "Kích thước", "Đổi kích thước"),
             (Tool.Erase, IconErase, "Xoá vật thể", "Tô lên vật cần xoá, AI lấp lại nền"),
             (Tool.Background, IconCut, "Tách nền", "AI tách nền, lưu PNG nền trong suốt"),
         };

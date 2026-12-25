@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.Styling;
 using Avalonia.Threading;
 
 namespace Peek;
@@ -109,11 +110,16 @@ public sealed partial class MainWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         if (_settings.Maximized) WindowState = WindowState.Maximized;
         ExtendClientAreaToDecorationsHint = true;
-        ExtendClientAreaTitleBarHeightHint = 36;
+        ExtendClientAreaTitleBarHeightHint = 32;
         ExtendClientAreaChromeHints = Avalonia.Platform.ExtendClientAreaChromeHints.PreferSystemChrome;
         FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
         FontSize = 13;
         Foreground = Text;
+        // Tooltips are labels only: the pointer passes through them to the buttons below.
+        Styles.Add(new Avalonia.Styling.Style(x => x.OfType<ToolTip>())
+        {
+            Setters = { new Avalonia.Styling.Setter(IsHitTestVisibleProperty, false) },
+        });
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DropEvent, OnDrop);
         AddHandler(KeyDownEvent, OnKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
@@ -130,7 +136,7 @@ public sealed partial class MainWindow : Window
         BuildPopups();
         BuildContextMenu();
 
-        _root.RowDefinitions = new RowDefinitions("36,*,Auto");
+        _root.RowDefinitions = new RowDefinitions("32,*,Auto");
         Grid.SetRow(_titleRow, 0);
         Grid.SetRow(_stage, 1);
         Grid.SetRow(_controls, 2);
@@ -196,8 +202,18 @@ public sealed partial class MainWindow : Window
             Focusable = false,
             Foreground = Text,
         };
-        ToolTip.SetTip(button, tip);
+        SetTip(button, tip);
         return button;
+    }
+
+    /// <summary>Tooltip shown above the button, never under the pointer, so it cannot
+    /// cover the neighbouring buttons (it used to block hovering/clicking them).</summary>
+    static void SetTip(Control control, object? tip)
+    {
+        ToolTip.SetTip(control, tip);
+        ToolTip.SetPlacement(control, PlacementMode.Top);
+        ToolTip.SetVerticalOffset(control, -6);
+        ToolTip.SetShowDelay(control, 500);
     }
 
     void BuildTitle()
@@ -261,7 +277,7 @@ public sealed partial class MainWindow : Window
         to.HorizontalContentAlignment = from.HorizontalContentAlignment;
         to.Focusable = false;
         to.Foreground = from.Foreground;
-        ToolTip.SetTip(to, ToolTip.GetTip(from));
+        SetTip(to, ToolTip.GetTip(from));
     }
 
     void BuildStage()
@@ -1019,7 +1035,7 @@ public sealed partial class MainWindow : Window
         _root.RowDefinitions[0].Height = full ? new GridLength(0) : new GridLength(_titleHeight);
     }
 
-    double _titleHeight = 36;
+    const double _titleHeight = 32;
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -1047,13 +1063,11 @@ public sealed partial class MainWindow : Window
                                    Math.Max(0, window.Right - work.Right) / scale, Math.Max(0, window.Bottom - work.Bottom) / scale);
         }
         _root.Margin = margin;
-        if (Win32.DwmGetWindowAttribute(hwnd, 5, out var caption, 16) == 0)
-        {
-            double height = (caption.Bottom - caption.Top) / scale;
-            if (height is >= 20 and <= 60) _titleHeight = Math.Round(height);
-        }
-        // Drag area matches the row, so the top of the image is not a window-drag zone.
-        if (ExtendClientAreaTitleBarHeightHint != _titleHeight) ExtendClientAreaTitleBarHeightHint = _titleHeight;
+        // The system caption buttons fill the title-bar height counted from the window top,
+        // which sits off screen when maximized; extend it by that part so the visible buttons
+        // span exactly the title row (same centre line as the "..." button and file name).
+        double hint = _titleHeight + margin.Top;
+        if (ExtendClientAreaTitleBarHeightHint != hint) ExtendClientAreaTitleBarHeightHint = hint;
         if (WindowState != WindowState.FullScreen) _root.RowDefinitions[0].Height = new GridLength(_titleHeight);
     }
 
